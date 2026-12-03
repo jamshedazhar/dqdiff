@@ -1,0 +1,54 @@
+import re
+from dataclasses import dataclass
+
+from dqdiff.connectors.base import ColumnInfo
+from dqdiff.errors import UnsupportedTypeError
+
+COMPLEX_TYPES = ("STRUCT", "LIST", "MAP", "ARRAY", "UNION")
+ALIASES = {
+    "STRING": "VARCHAR",
+    "TEXT": "VARCHAR",
+    "CHARACTER VARYING": "VARCHAR",
+    "INT": "INTEGER",
+    "INT4": "INTEGER",
+    "INT8": "BIGINT",
+    "DATETIME": "TIMESTAMP",
+    "BOOL": "BOOLEAN",
+    "BINARY": "BLOB",
+    "VARBINARY": "BLOB",
+}
+
+
+@dataclass(frozen=True)
+class LogicalColumn:
+    name: str
+    type_name: str
+    nullable: bool = True
+    physical_name: str | None = None
+    source_name: str | None = None
+
+
+def normalize_type(type_name: str) -> str:
+    normalized = re.sub(r"\s+", " ", type_name.strip().upper())
+    if normalized.startswith(COMPLEX_TYPES):
+        raise UnsupportedTypeError(f"unsupported complex type: {type_name}")
+    if normalized.startswith("DECIMAL"):
+        return re.sub(r"\s+", "", normalized)
+    return ALIASES.get(normalized, normalized)
+
+
+def normalize_columns(
+    columns: list[ColumnInfo],
+    rename: dict[str, str] | None = None,
+) -> list[LogicalColumn]:
+    rename = rename or {}
+    return [
+        LogicalColumn(
+            name=rename.get(column.name, column.name),
+            type_name=normalize_type(column.type_name),
+            nullable=column.nullable,
+            physical_name=column.physical,
+            source_name=column.name,
+        )
+        for column in columns
+    ]
