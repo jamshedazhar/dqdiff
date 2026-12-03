@@ -11,7 +11,7 @@ The hardening plan is complete except for the AWS Glue and DLF Paimon live check
 - Fast suite: `uv run pytest -q` -> **300 passed, 28 skipped, 2 deselected**.
 - Lint/format: `uv run ruff check .` and `uv run ruff format --check .` -> clean.
 - Real `duck_diff` extension: default mismatch summary and bounded drilldown pass (`tests/test_duckdiff_integration.py`, `tests/test_bounded_drilldown.py`).
-- Real Podman databases: **12 passed** against MySQL 8.4, PostgreSQL 17, SQL Server 2022, and Oracle Free 23-slim (final run 88.9 s).
+- Real Podman databases: **12 passed** against MySQL 8.4, PostgreSQL 17, SQL Server 2022, and Oracle Free 23-slim (final run 86.4 s).
 - Real MaxCompute: **1 passed** against the existing `test_jam` project; disposable table created and dropped.
 - Scale: 10M-row chunked/clean test passed in ~25 s; 100M opt-in not run.
 - Packaging: wheel and sdist built successfully.
