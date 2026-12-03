@@ -67,6 +67,8 @@ Project: `test_jam` (pre-existing; no project was created). Table `dqdiff_valida
 - Quoted mixed-case Oracle objects require `query` mode; table identifiers are upper-cased.
 - DLF Paimon and AWS Glue are not live-validated in this environment.
 - Binary keys fail closed during planning; use a text key or `single_chunk`.
+- Partition chunking trusts `list_partitions()`. NULL partition values get their own chunk, but a connector that omits non-NULL partition values could still leave rows unscanned; use a key or `where` for critical tables until the live connector proves exhaustive partition listing.
+- Exact mode is capped at 100,000 keys per chunk and fails closed above that cap.
 
 ## Blocked validations
 
