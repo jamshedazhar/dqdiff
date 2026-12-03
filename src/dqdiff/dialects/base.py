@@ -1,0 +1,35 @@
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from typing import ClassVar
+
+from dqdiff.connectors.base import ColumnInfo
+
+
+class Dialect(ABC):
+    name: ClassVar[str]
+
+    @abstractmethod
+    def quote(self, identifier: str) -> str: ...
+
+    @abstractmethod
+    def canonical_cast(self, expr: str, column: ColumnInfo) -> str: ...
+
+    @abstractmethod
+    def hash(self, expr: str, algorithm: str) -> str: ...
+
+    @abstractmethod
+    def concat(self, parts: Sequence[str], separator: str) -> str: ...
+
+    @abstractmethod
+    def row_hash(
+        self,
+        columns: Sequence[ColumnInfo],
+        key: Sequence[str] | None,
+        algorithm: str,
+    ) -> str: ...
+
+    @abstractmethod
+    def key_expr(self, columns: Sequence[ColumnInfo]) -> str: ...
+
+    @abstractmethod
+    def segment_checksum(self, row_hash_sql: str) -> str | None: ...
