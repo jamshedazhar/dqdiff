@@ -1,0 +1,165 @@
+from collections.abc import Sequence
+
+import pyarrow as pa
+
+from dqdiff.config.models import ConnectionConfig, SourceRef
+from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.paimon.submit_query import PaimonSubmitQueryExecutor, QueryStatus
+from dqdiff.errors import DqdiffError
+
+
+def literal(value: object) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def arrow_table(result: object) -> pa.Table:
+    if isinstance(result, pa.Table):
+        return result
+    if isinstance(result, pa.RecordBatchReader):
+        return result.read_all()
+    if hasattr(result, "to_arrow_table"):
+        return result.to_arrow_table()
+    if hasattr(result, "collect"):
+        result = result.collect()
+    if isinstance(result, pa.Table):
+        return result
+    return pa.Table.from_batches(list(result))
+
+
+class PaimonConnector(Connector):
+    dialect_name = "paimon"
+
+    def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
+        self.config = connection
+        self.secrets = secrets
+        self._context = None
+        self._executor: PaimonSubmitQueryExecutor | None = None
+
+    @property
+    def query_engine(self) -> str:
+        engine = self.config.options.get("query_engine", "datafusion")
+        if engine not in {"datafusion", "submit_query"}:
+            raise DqdiffError(f"unknown Paimon query_engine: {engine}")
+        return engine
+
+    def _options(self) -> dict[str, str]:
+        options = {
+            "metastore": "rest",
+            "uri": str(self.config.options.get("endpoint", "")),
+            "warehouse": str(self.config.options.get("catalog", "")),
+            "token.provider": "dlf",
+            "dlf.region": str(self.config.options.get("region", "")),
+        }
+        if self.secrets.get("access_key_id"):
+            options["dlf.access-key-id"] = self.secrets["access_key_id"]
+        if self.secrets.get("access_key_secret"):
+            options["dlf.access-key-secret"] = self.secrets["access_key_secret"]
+        if self.config.options.get("token"):
+            options["token"] = str(self.config.options["token"])
+        return options
+
+    def connect(self) -> None:
+        if self.query_engine == "submit_query":
+            self._executor = self._build_executor()
+            return
+        from pypaimon import CatalogFactory, SQLContext
+
+        options = self._options()
+        CatalogFactory.create(options)
+        context = SQLContext()
+        context.register_catalog("paimon", options)
+        context.set_current_catalog("paimon")
+        self._context = context
+
+    def _build_executor(self) -> PaimonSubmitQueryExecutor:
+        from alibabacloud_dlfnext20250310.client import Client
+        from alibabacloud_tea_openapi import models as open_api_models
+
+        region = str(self.config.options.get("region", ""))
+        endpoint = str(self.config.options.get("sdk_endpoint", f"dlfnext.{region}.aliyuncs.com"))
+        sdk = Client(
+            open_api_models.Config(
+                access_key_id=self.secrets.get("access_key_id"),
+                access_key_secret=self.secrets.get("access_key_secret"),
+                region_id=region,
+                endpoint=endpoint,
+            )
+        )
+        catalog = str(self.config.options.get("catalog", ""))
+        database = str(self.config.options.get("database", ""))
+        limit = int(self.config.options.get("submit_query_limit", 10_000))
+
+        def submit(sql: str) -> str:
+            from alibabacloud_dlfnext20250310 import models
+
+            response = sdk.submit_query(
+                models.SubmitQueryRequest(
+                    sql=sql,
+                    default_catalog=catalog or None,
+                    default_database=database or None,
+                    limit=limit,
+                )
+            )
+            return response.body.query_id
+
+        def status(query_id: str) -> QueryStatus:
+            body = sdk.get_query(query_id).body
+            if body.status == "COMPLETED":
+                url = next(
+                    (result.download_url for result in body.results or [] if result.download_url),
+                    None,
+                )
+                return QueryStatus(body.status, download_url=url)
+            if body.status in {"FAILED", "CANCELLED", "CANCELED"}:
+                error = next(
+                    (result.error_code for result in body.results or [] if result.error_code),
+                    None,
+                )
+                return QueryStatus(body.status, error=error)
+            return QueryStatus(body.status)
+
+        return PaimonSubmitQueryExecutor(submit, status, limit=limit)
+
+    def close(self) -> None:
+        self._context = None
+        self._executor = None
+
+    def _table_ref(self, ref: SourceRef) -> str:
+        parts = [ref.database or self.config.options.get("database"), ref.table]
+        return ".".join(f'"{part}"' for part in parts if part)
+
+    def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
+        table = self.execute_arrow(f"SELECT * FROM {self._table_ref(ref)} LIMIT 0").read_all()
+        return [ColumnInfo(field.name, str(field.type), field.nullable) for field in table.schema]
+
+    def list_partitions(self, ref: SourceRef) -> list[Partition]:
+        return []
+
+    def estimate_rows(self, ref: SourceRef) -> int | None:
+        return None
+
+    def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
+        if self._executor is not None:
+            return self._executor.execute(sql).to_reader()
+        if self._context is None:
+            raise RuntimeError("connector is not connected")
+        return arrow_table(self._context.sql(sql)).to_reader()
+
+    def scan_by_keys(
+        self,
+        ref: SourceRef,
+        key_columns: Sequence[str],
+        keys: pa.Table,
+        columns: Sequence[str],
+    ) -> pa.RecordBatchReader:
+        if ref.table is None:
+            raise ValueError("table reference is required")
+        projection = ", ".join(f'"{column}"' for column in columns) or "*"
+        key_sql = ", ".join(f'"{column}"' for column in key_columns)
+        values = ", ".join(
+            "(" + ", ".join(literal(row[column]) for column in key_columns) + ")"
+            for row in keys.to_pylist()
+        )
+        return self.execute_arrow(
+            f"SELECT {projection} FROM {self._table_ref(ref)} WHERE ({key_sql}) IN ({values})"
+        )
