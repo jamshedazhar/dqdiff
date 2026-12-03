@@ -34,13 +34,18 @@ class DuckDBCatalogBase(Connector):
 
     def connect(self) -> None:
         self._connection = duckdb.connect()
-        self._connection.execute("SET TimeZone='UTC'")
-        self._prepare(self.connection)
-        attach = self.attach_sql()
-        if attach:
-            self.connection.execute(attach)
-            if self.catalog_alias:
-                self.connection.execute(f'USE "{self.catalog_alias}"')
+        try:
+            self._connection.execute("SET TimeZone='UTC'")
+            self._prepare(self.connection)
+            attach = self.attach_sql()
+            if attach:
+                self.connection.execute(attach)
+                if self.catalog_alias:
+                    self.connection.execute(f'USE "{self.catalog_alias}"')
+        except Exception:
+            self._connection.close()
+            self._connection = None
+            raise
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
         pass

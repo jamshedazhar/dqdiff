@@ -37,7 +37,7 @@ podman volume ls    -> no volumes
 Bugs found and fixed during this validation:
 
 - MySQL/Postgres/MSSQL connectors advertised the `duckdb` dialect, so DuckDB SQL was sent to the remote engine. They now declare `mysql`, `postgres`, and `tsql`.
-- Oracle identifiers: logical names are lowercase, physical names uppercase, table names are upper-cased unless `case_sensitive` is set; table aliases are quoted.
+- Oracle identifiers: logical names are lowercase, physical names are uppercase, table names are upper-cased, and table aliases are quoted. Quoted mixed-case objects must use `query` mode.
 - Oracle `DATETIME`/`NUMBER`/LOB handling: `fetch_decimals`, `fetch_lobs=False`, `NUMBER(p,0)` above 18 digits maps to `DECIMAL(p,0)`, LOBs are bytes/strings, and empty results keep Arrow types.
 - Oracle decimal formatting now emits a leading zero for values below 1 (`-0.5000`, not `-.5000`).
 - Oracle no longer uses `LIMIT` or unquoted `__` identifiers; it uses `FETCH FIRST` and quoted aliases.

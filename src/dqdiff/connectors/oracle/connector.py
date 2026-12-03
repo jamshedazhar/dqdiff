@@ -129,14 +129,19 @@ class OracleConnector(Connector):
             password=self.secrets.get("password", ""),
             dsn=self.config.options.get("dsn"),
         )
-        self._client.fetch_lobs = False
-        self._client.fetch_decimals = True
-        cursor = self._client.cursor()
         try:
-            cursor.execute("ALTER SESSION SET TIME_ZONE = 'UTC'")
-            cursor.execute("ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'")
-        finally:
-            cursor.close()
+            self._client.fetch_lobs = False
+            self._client.fetch_decimals = True
+            cursor = self._client.cursor()
+            try:
+                cursor.execute("ALTER SESSION SET TIME_ZONE = 'UTC'")
+                cursor.execute("ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'")
+            finally:
+                cursor.close()
+        except Exception:
+            self._client.close()
+            self._client = None
+            raise
 
     def close(self) -> None:
         if self._client is not None:
@@ -276,10 +281,7 @@ class OracleConnector(Connector):
         if ref.query is not None:
             table = query_table_sql(ref, as_keyword=False)
         else:
-            table_name = ref.table
-            if not self.config.options.get("case_sensitive"):
-                table_name = table_name.upper()
-            names = [self._owner(ref), table_name]
+            names = [self._owner(ref), ref.table.upper()]
             table = ".".join(quote(name) for name in names)
         return batched_in_scan(
             self.execute_arrow,
