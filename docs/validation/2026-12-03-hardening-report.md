@@ -65,7 +65,6 @@ Project: `test_jam` (pre-existing; no project was created). Table `dqdiff_valida
 
 - MySQL `TIMESTAMP` and SQL Server `DATETIMEOFFSET` canonicalization still depends on the remote session timezone. The live fixtures use DATETIME/DATETIME2 without offsets; configure those servers to UTC for cross-zone comparisons.
 - Quoted mixed-case Oracle objects require `query` mode; table identifiers are upper-cased.
-- MySQL `TIMESTAMP` and SQL Server `DATETIMEOFFSET` still follow the remote session timezone; configure those servers to UTC.
 - DLF Paimon and AWS Glue are not live-validated in this environment.
 - Binary keys fail closed during planning; use a text key or `single_chunk`.
 
