@@ -26,12 +26,12 @@ class ChunkFingerprint:
     keyless: bool = False
 
 
-def _segment(connector: Connector, sql: str) -> tuple[int, object] | None:
+def _segment(connector: Connector, sql: str) -> tuple[int, int, object] | None:
     rows = connector.execute_arrow(sql).read_all().to_pylist()
     if not rows:
         return None
     row = rows[0]
-    return int(row["row_count"]), row["row_checksum"]
+    return int(row["row_count"]), int(row["distinct_keys"]), row["row_checksum"]
 
 
 def _duplicates(connection, view: str) -> int:
@@ -88,7 +88,7 @@ class FingerprintEngine:
         if self.segment_prepass and left_segment and right_segment:
             left = _segment(source_connector, left_segment)
             right = _segment(destination_connector, right_segment)
-            if left is not None and left == right:
+            if left is not None and left == right and left[0] == left[1] and right[0] == right[1]:
                 return ChunkFingerprint(
                     "clean", left[0], right[0], identical=left[0], keyless=not keyed
                 )

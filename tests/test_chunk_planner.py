@@ -70,7 +70,15 @@ def test_composite_key_recurses_when_first_column_is_small():
     right = fake(rows)
 
     chunks = plan_chunks(
-        source(), left, source(), right, key=["region", "id"], chunk_by=None, max_rows=3
+        source(),
+        left,
+        source(),
+        right,
+        key=["region", "id"],
+        chunk_by=None,
+        max_rows=3,
+        source_columns=left.get_columns(source()),
+        destination_columns=right.get_columns(source()),
     )
 
     assert any(

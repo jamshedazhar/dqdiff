@@ -55,7 +55,10 @@ class SyntheticConnector(Connector):
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         schema = self._connection.sql("SELECT * FROM events LIMIT 0").to_arrow_table().schema
-        return [ColumnInfo(field.name, str(field.type), field.nullable) for field in schema]
+        return [
+            ColumnInfo(field.name, str(field.type), field.nullable and field.name != "id")
+            for field in schema
+        ]
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return []

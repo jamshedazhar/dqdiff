@@ -116,6 +116,21 @@ def test_resume_after_planning_error_is_not_clean(tmp_path: Path):
     session.close()
 
 
+def test_resume_preserves_duplicate_only_mismatch(tmp_path: Path):
+    state = StateStore(tmp_path / "state.duckdb")
+    session = DuckDBSession(config(tmp_path).runtime)
+    rows = {"id": [1, 1], "name": ["a", "b"]}
+    first = orchestrator(tmp_path, state, session, rows, rows)
+    assert first.run("r1").status == "mismatch"
+
+    resumed = orchestrator(tmp_path, state, session, rows, rows).run("r1", resume=True)
+
+    assert resumed.status == "mismatch"
+    assert resumed.tables[0].duplicate_keys > 0
+    state.close()
+    session.close()
+
+
 def test_schema_drift_invalidates_completed_chunks(tmp_path: Path):
     state = StateStore(tmp_path / "state.duckdb")
     session = DuckDBSession(config(tmp_path).runtime)

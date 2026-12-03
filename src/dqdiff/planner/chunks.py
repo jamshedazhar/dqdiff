@@ -10,6 +10,22 @@ from dqdiff.errors import ChunkPlanningError
 from dqdiff.schema.normalize import physical_name
 
 MAX_DISTINCT_VALUES = 100
+INTEGER_TYPES = (
+    "TINYINT",
+    "SMALLINT",
+    "INTEGER",
+    "BIGINT",
+    "HUGEINT",
+    "UTINYINT",
+    "USMALLINT",
+    "UINTEGER",
+    "UBIGINT",
+    "UHUGEINT",
+    "INT64",
+    "INT32",
+    "INT16",
+    "INT8",
+)
 Ref = tuple[Connector, SourceRef, Sequence[ColumnInfo] | None, Dialect | None]
 
 
@@ -82,6 +98,14 @@ def chunk(prefix: tuple[Predicate, ...]) -> Chunk:
     return Chunk(hashlib.md5(identity.encode()).hexdigest()[:16], prefix)
 
 
+def column_type(refs: list[Ref], column: str) -> str | None:
+    for _, _, columns, _ in refs:
+        for candidate in columns or ():
+            if candidate.name == column:
+                return candidate.type_name.upper()
+    return None
+
+
 def range_chunks(
     refs: list[Ref],
     column: str,
@@ -90,14 +114,25 @@ def range_chunks(
 ) -> list[Chunk]:
     bounds = min_max(refs, column)
     if bounds is None:
-        return [chunk(prefix + (Predicate(column, "IS NULL"),))]
+        return []
     low, high = bounds
+    type_name = column_type(refs, column) or ""
+    if not type_name.startswith(INTEGER_TYPES):
+        values = distinct_values(refs, column)
+        if not values or len(values) > MAX_DISTINCT_VALUES:
+            raise ChunkPlanningError(
+                f"cannot split column {column!r} of type {type_name or 'unknown'}; "
+                "provide chunk_by or a narrower where"
+            )
+        return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
     try:
         low_number, high_number = int(low), int(high)
     except ValueError:
         values = distinct_values(refs, column)
         if not values or len(values) > MAX_DISTINCT_VALUES:
-            raise ChunkPlanningError(f"cannot range-split string column {column!r}") from None
+            raise ChunkPlanningError(
+                f"cannot range-split column {column!r} with non-integer bounds"
+            ) from None
         return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
 
     if low_number == high_number:
@@ -151,6 +186,31 @@ def partition_predicates(partition: Partition) -> tuple[Predicate, ...]:
     )
 
 
+def non_null_guard(columns: Sequence[str]) -> tuple[Predicate, ...]:
+    return tuple(Predicate(column, "IS NOT NULL") for column in columns)
+
+
+def column_nullable(refs: list[Ref], column: str) -> bool:
+    found = False
+    for _, _, columns, _ in refs:
+        for candidate in columns or ():
+            if candidate.name == column:
+                found = True
+                if candidate.nullable:
+                    return True
+    return not found
+
+
+def null_pattern_chunks(refs: list[Ref], columns: Sequence[str]) -> list[Chunk]:
+    chunks = []
+    for index, column in enumerate(columns):
+        if not column_nullable(refs, column):
+            continue
+        prefix = tuple(Predicate(previous, "IS NOT NULL") for previous in columns[:index])
+        chunks.append(chunk(prefix + (Predicate(column, "IS NULL"),)))
+    return chunks
+
+
 def plan_chunks(
     source: SourceRef,
     source_connector: Connector,
@@ -173,17 +233,18 @@ def plan_chunks(
         for connector, ref, _, _ in refs
         for partition in connector.list_partitions(ref)
     }
+    columns = list(dict.fromkeys(([chunk_by] if chunk_by else []) + (key or [])))
     if partitions:
-        chunks = [chunk(predicates) for predicates in partitions]
-        if chunk_by:
-            chunks.append(chunk((Predicate(chunk_by, "IS NULL"),)))
+        chunks = [chunk(predicates + non_null_guard(columns)) for predicates in partitions]
+        chunks.extend(null_pattern_chunks(refs, columns))
         return chunks
 
-    columns = [chunk_by] if chunk_by else (key or [])
     if columns:
-        chunks = plan_key_columns(refs, columns, max_rows)
-        if chunk_by:
-            chunks.append(chunk((Predicate(chunk_by, "IS NULL"),)))
+        chunks = [
+            chunk(candidate.predicates + non_null_guard(columns))
+            for candidate in plan_key_columns(refs, columns, max_rows)
+        ]
+        chunks.extend(null_pattern_chunks(refs, columns))
         return chunks
 
     estimates = [

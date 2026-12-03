@@ -28,8 +28,8 @@ class QueryGenerator:
         columns: Sequence[ColumnInfo] | None = None,
     ) -> str:
         column = dialect.quote(physical_name(columns, predicate.column))
-        if predicate.op == "IS NULL":
-            return f"{column} IS NULL"
+        if predicate.op in {"IS NULL", "IS NOT NULL"}:
+            return f"{column} {predicate.op}"
         if predicate.value is None:
             raise MappingValidationError(f"predicate {predicate.column!r} has no value")
         return f"{column} {predicate.op} {dialect.literal(predicate.value)}"
@@ -91,9 +91,10 @@ class QueryGenerator:
         checksum = dialect.segment_checksum("__hash", "__key" if keyed else None)
         if checksum is None:
             return None
+        distinct = "count(DISTINCT __key)" if keyed else "count(*)"
         return (
-            f"SELECT count(*) AS row_count, {checksum} AS row_checksum "
-            f"FROM ({fingerprint_sql}) AS fingerprint"
+            f"SELECT count(*) AS row_count, {distinct} AS distinct_keys, "
+            f"{checksum} AS row_checksum FROM ({fingerprint_sql}) AS fingerprint"
         )
 
     def keyed_compare_sql(

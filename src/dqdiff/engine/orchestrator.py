@@ -243,11 +243,7 @@ class Orchestrator:
                         drill_options,
                         destination_columns=destination_drill,
                     )
-                    counts.update(
-                        different=drill.different,
-                        left_only=drill.left_only,
-                        right_only=drill.right_only,
-                    )
+                    counts["different"] = drill.different
                 self.state.set_chunk_status(
                     run_id, table.name, chunk.id, result.status, counts=counts
                 )
