@@ -7,6 +7,9 @@ from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 class OracleDialect(DuckDBDialect):
     name = "oracle"
 
+    def limit_sql(self, sql: str, rows: int) -> str:
+        return f"SELECT * FROM ({sql}) __dqdiff_limit FETCH FIRST {rows} ROWS ONLY"
+
     def hash(self, expr: str, algorithm: str) -> str:
         if algorithm == "md5":
             return f"LOWER(RAWTOHEX(STANDARD_HASH({expr}, 'MD5')))"

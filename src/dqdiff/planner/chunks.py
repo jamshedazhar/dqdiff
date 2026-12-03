@@ -10,6 +10,7 @@ from dqdiff.errors import ChunkPlanningError
 from dqdiff.schema.normalize import physical_name
 
 MAX_DISTINCT_VALUES = 100
+MAX_CHUNKS = 10_000
 INTEGER_TYPES = (
     "TINYINT",
     "SMALLINT",
@@ -138,6 +139,13 @@ def range_chunks(
     if low_number == high_number:
         return [chunk(prefix + (Predicate(column, "=", str(low_number)),))]
     count = ceil((high_number - low_number + 1) / max_rows)
+    if count > MAX_CHUNKS:
+        values = distinct_values(refs, column)
+        if 0 < len(values) <= MAX_DISTINCT_VALUES:
+            return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
+        raise ChunkPlanningError(
+            f"column {column!r} would require {count} chunks; provide chunk_by or a narrower where"
+        )
     result = []
     for index in range(count):
         start = low_number + index * max_rows
@@ -190,6 +198,23 @@ def non_null_guard(columns: Sequence[str]) -> tuple[Predicate, ...]:
     return tuple(Predicate(column, "IS NOT NULL") for column in columns)
 
 
+def bounded_count(
+    connector: Connector,
+    ref: SourceRef,
+    dialect: Dialect | None,
+    limit: int,
+) -> int:
+    relation = relation_sql(ref, dialect)
+    base = f"SELECT 1 FROM {relation}"
+    limited = (
+        dialect.limit_sql(base, limit)
+        if dialect is not None
+        else f"SELECT * FROM ({base}) AS __dqdiff_limit LIMIT {limit}"
+    )
+    row = fetch(connector, f"SELECT count(*) AS n FROM ({limited}) AS counted")[0]
+    return int(row["n"])
+
+
 def column_nullable(refs: list[Ref], column: str) -> bool:
     found = False
     for _, _, columns, _ in refs:
@@ -223,7 +248,10 @@ def plan_chunks(
     destination_columns: Sequence[ColumnInfo] | None = None,
     source_dialect: Dialect | None = None,
     destination_dialect: Dialect | None = None,
+    single_chunk: bool = False,
 ) -> list[Chunk]:
+    if single_chunk:
+        return [chunk(())]
     refs = [
         (source_connector, source, source_columns, source_dialect),
         (destination_connector, destination, destination_columns, destination_dialect),
@@ -235,8 +263,19 @@ def plan_chunks(
     }
     columns = list(dict.fromkeys(([chunk_by] if chunk_by else []) + (key or [])))
     if partitions:
-        chunks = [chunk(predicates + non_null_guard(columns)) for predicates in partitions]
-        chunks.extend(null_pattern_chunks(refs, columns))
+        chunks = []
+        for predicates in partitions:
+            if key:
+                planned = plan_key_columns(refs, columns, max_rows, prefix=predicates)
+            else:
+                planned = [chunk(predicates)]
+            chunks.extend(
+                chunk(candidate.predicates + non_null_guard(columns)) for candidate in planned
+            )
+            partition_columns = {predicate.column for predicate in predicates}
+            null_columns = [column for column in columns if column not in partition_columns]
+            for null_chunk in null_pattern_chunks(refs, null_columns):
+                chunks.append(chunk(predicates + null_chunk.predicates))
         return chunks
 
     if columns:
@@ -253,7 +292,10 @@ def plan_chunks(
         if (estimate := connector.estimate_rows(ref)) is not None
     ]
     if not estimates:
-        raise ChunkPlanningError("cannot estimate rows; provide a key or chunk_by")
+        estimates = [
+            bounded_count(connector, ref, dialect, max_rows + 1)
+            for connector, ref, _, dialect in refs
+        ]
     if max(estimates) <= max_rows:
         return [chunk(())]
     raise ChunkPlanningError("table is too large for a single chunk; provide a key or chunk_by")

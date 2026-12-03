@@ -12,6 +12,9 @@ class Dialect(ABC):
     @abstractmethod
     def quote(self, identifier: str) -> str: ...
 
+    def limit_sql(self, sql: str, rows: int) -> str:
+        return f"SELECT * FROM ({sql}) AS __dqdiff_limit LIMIT {rows}"
+
     def literal(self, value: object) -> str:
         if value is None:
             return "NULL"

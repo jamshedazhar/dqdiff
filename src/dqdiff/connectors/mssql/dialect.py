@@ -12,6 +12,9 @@ class MSSQLDialect(DuckDBDialect):
     def quote(self, identifier: str) -> str:
         return "[" + identifier.replace("]", "]]") + "]"
 
+    def limit_sql(self, sql: str, rows: int) -> str:
+        return f"SELECT TOP {rows} * FROM ({sql}) AS __dqdiff_limit"
+
     def hash(self, expr: str, algorithm: str) -> str:
         if algorithm == "md5":
             return f"LOWER(CONVERT(VARCHAR(32), HASHBYTES('MD5', {expr}), 2))"

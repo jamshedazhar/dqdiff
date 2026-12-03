@@ -33,7 +33,7 @@ def test_null_chunk_is_added_for_nullable_chunk_column():
 
     chunks = plan_chunks(source(), left, source(), right, key=["id"], chunk_by="dt", max_rows=100)
 
-    assert any(chunk.predicates[0].op == "IS NULL" for chunk in chunks)
+    assert any(predicate.op == "IS NULL" for chunk in chunks for predicate in chunk.predicates)
 
 
 def test_small_keyless_table_is_one_chunk():
@@ -109,6 +109,72 @@ def test_planner_uses_connector_dialect_and_schema():
     )
     assert "`sales`.`orders`" in recorder.queries[0]
     assert "min(`id`)" in recorder.queries[0]
+
+
+class NoEstimateFake(FakeConnector):
+    def estimate_rows(self, ref):
+        return None
+
+
+def test_keyless_small_table_gets_a_bounded_fallback_chunk():
+    rows = {"id": list(range(5)), "name": ["x"] * 5}
+    left = NoEstimateFake({"t": pa.table(rows)})
+    right = NoEstimateFake({"t": pa.table(rows)})
+
+    chunks = plan_chunks(source(), left, source(), right, key=None, chunk_by=None, max_rows=10)
+
+    assert len(chunks) == 1
+    assert chunks[0].predicates == ()
+
+
+def test_keyless_large_table_without_estimate_fails_closed():
+    rows = {"id": list(range(100)), "name": ["x"] * 100}
+    left = NoEstimateFake({"t": pa.table(rows)})
+    right = NoEstimateFake({"t": pa.table(rows)})
+
+    with pytest.raises(ChunkPlanningError):
+        plan_chunks(source(), left, source(), right, key=None, chunk_by=None, max_rows=10)
+
+
+def test_single_chunk_bypasses_key_splitting():
+    rows = {"id": list(range(10)), "name": ["x"] * 10}
+    left = fake(rows)
+    right = fake(rows)
+
+    chunks = plan_chunks(
+        source(),
+        left,
+        source(),
+        right,
+        key=["id"],
+        chunk_by=None,
+        max_rows=1,
+        single_chunk=True,
+    )
+
+    assert len(chunks) == 1
+    assert chunks[0].predicates == ()
+
+
+def test_large_partition_is_split_by_key():
+    rows = {"dt": ["2026-12-01"] * 100, "id": list(range(100))}
+    left = FakeConnector({"t": pa.table(rows)}, {"t": [Partition({"dt": "2026-12-01"})]})
+    right = FakeConnector({"t": pa.table(rows)}, {"t": [Partition({"dt": "2026-12-01"})]})
+
+    chunks = plan_chunks(
+        source(),
+        left,
+        source(),
+        right,
+        key=["id"],
+        chunk_by="dt",
+        max_rows=10,
+        source_columns=left.get_columns(source()),
+        destination_columns=right.get_columns(source()),
+    )
+
+    assert len(chunks) > 1
+    assert all(any(p.column == "dt" and p.op == "=" for p in c.predicates) for c in chunks)
 
 
 def test_chunk_ids_are_unique():

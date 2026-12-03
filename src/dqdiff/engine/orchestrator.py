@@ -197,6 +197,7 @@ class Orchestrator:
                 destination_columns=destination_columns,
                 source_dialect=source_dialect,
                 destination_dialect=destination_dialect,
+                single_chunk=table.single_chunk,
             )
             pending = self._prepare_chunks(run_id, table, chunks, resume)
             fingerprinter = FingerprintEngine(
