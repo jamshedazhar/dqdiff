@@ -1,7 +1,8 @@
 from collections.abc import Callable
 
-from dqdiff.config.models import ConnectionConfig
+from dqdiff.config.models import CONNECTOR_ALIASES, ConnectionConfig
 from dqdiff.connectors.base import Connector
+from dqdiff.errors import ConnectorNotInstalledError
 
 ConnectorFactory = Callable[[ConnectionConfig, dict[str, str]], Connector]
 
@@ -19,6 +20,17 @@ class ConnectorRegistry:
         except KeyError as exc:
             raise KeyError(f"unknown connector type: {connection.type}") from exc
         return factory(connection, secrets)
+
+    def open(self, connection: ConnectionConfig, secrets: dict[str, str]) -> Connector:
+        connector = self.create(connection, secrets)
+        try:
+            connector.connect()
+        except ImportError as exc:
+            extra = CONNECTOR_ALIASES.get(connection.type, connection.type)
+            raise ConnectorNotInstalledError(
+                f'connector {connection.type!r} is not installed; pip install "dqdiff[{extra}]"'
+            ) from exc
+        return connector
 
     def load_entry_points(self) -> None:
         from importlib.metadata import entry_points

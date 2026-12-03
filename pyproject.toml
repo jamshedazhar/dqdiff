@@ -12,6 +12,24 @@ dependencies = [
   "psutil>=5.9",
 ]
 
+[project.optional-dependencies]
+glue = []
+iceberg = []
+maxcompute = ["pyodps>=0.13"]
+paimon = ["pypaimon>=1.4", "pypaimon-rust>=0.4", "datafusion>=43", "alibabacloud-dlfnext20250310>=3.8"]
+mssql = []
+oracle = ["oracledb>=2.0"]
+postgres = []
+mysql = []
+all = [
+  "pyodps>=0.13",
+  "pypaimon>=1.4",
+  "pypaimon-rust>=0.4",
+  "datafusion>=43",
+  "alibabacloud-dlfnext20250310>=3.8",
+  "oracledb>=2.0",
+]
+
 [dependency-groups]
 dev = [
   "pytest>=8",
@@ -21,6 +39,25 @@ dev = [
 
 [project.scripts]
 dqdiff = "dqdiff.cli:main"
+
+[project.entry-points."dqdiff.connectors"]
+glue_hive = "dqdiff.connectors.glue_hive.connector:GlueHiveConnector"
+glue_iceberg = "dqdiff.connectors.glue_iceberg.connector:GlueIcebergConnector"
+maxcompute = "dqdiff.connectors.maxcompute.connector:MaxComputeConnector"
+paimon = "dqdiff.connectors.paimon.connector:PaimonConnector"
+mssql = "dqdiff.connectors.mssql.connector:MSSQLConnector"
+oracle = "dqdiff.connectors.oracle.connector:OracleConnector"
+postgres = "dqdiff.connectors.postgres.connector:PostgresConnector"
+mysql = "dqdiff.connectors.mysql.connector:MySQLConnector"
+
+[project.entry-points."dqdiff.dialects"]
+duckdb = "dqdiff.dialects.duckdb:DuckDBDialect"
+maxcompute = "dqdiff.connectors.maxcompute.dialect:MaxComputeDialect"
+paimon = "dqdiff.connectors.paimon.dialect:PaimonDialect"
+tsql = "dqdiff.connectors.mssql.dialect:MSSQLDialect"
+oracle = "dqdiff.connectors.oracle.dialect:OracleDialect"
+postgres = "dqdiff.connectors.postgres.dialect:PostgresDialect"
+mysql = "dqdiff.connectors.mysql.dialect:MySQLDialect"
 
 [build-system]
 requires = ["setuptools>=68"]
