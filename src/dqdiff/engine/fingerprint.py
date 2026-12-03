@@ -65,18 +65,22 @@ class FingerprintEngine:
         chunk: Chunk,
         dialect: Dialect,
         algorithm: str,
+        destination_dialect: Dialect | None = None,
     ) -> ChunkFingerprint:
         keyed = key is not None
+        destination_dialect = destination_dialect or dialect
         left_sql = self.generator.fingerprint_sql(source, dialect, columns, key, chunk, algorithm)
         right_sql = self.generator.fingerprint_sql(
-            destination, dialect, columns, key, chunk, algorithm
+            destination, destination_dialect, columns, key, chunk, algorithm
         )
 
         if self.guard:
             self.guard.check()
 
         left_segment = self.generator.segment_checksum_sql(left_sql, dialect, keyed=keyed)
-        right_segment = self.generator.segment_checksum_sql(right_sql, dialect, keyed=keyed)
+        right_segment = self.generator.segment_checksum_sql(
+            right_sql, destination_dialect, keyed=keyed
+        )
         if left_segment and right_segment:
             left = _segment(source_connector, left_segment)
             right = _segment(destination_connector, right_segment)

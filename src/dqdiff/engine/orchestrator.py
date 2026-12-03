@@ -1,0 +1,237 @@
+import hashlib
+import json
+import secrets as pysecrets
+from dataclasses import dataclass, field
+
+import psutil
+
+from dqdiff.config.models import MappingConfig
+from dqdiff.connectors.registry import ConnectorRegistry
+from dqdiff.dialects.registry import DialectRegistry
+from dqdiff.engine.compare import DiffEngine, Drilldown
+from dqdiff.engine.fingerprint import FingerprintEngine
+from dqdiff.planner.chunks import Chunk, plan_chunks
+from dqdiff.queries.generator import QueryGenerator
+from dqdiff.runtime.duckdb_session import DuckDBSession
+from dqdiff.runtime.memory_guard import MemoryGuard
+from dqdiff.runtime.staging import StagingArea
+from dqdiff.schema.diff import compare_schemas
+from dqdiff.schema.normalize import normalize_columns
+from dqdiff.state.store import StateStore
+
+
+@dataclass
+class TableOutcome:
+    name: str
+    status: str
+    chunks: int = 0
+    different: int = 0
+    left_only: int = 0
+    right_only: int = 0
+    error: str | None = None
+
+
+@dataclass
+class RunReport:
+    run_id: str
+    status: str
+    tables: list[TableOutcome] = field(default_factory=list)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        config: MappingConfig,
+        state: StateStore,
+        connectors: ConnectorRegistry,
+        dialects: DialectRegistry,
+        session: DuckDBSession,
+        diff_engine: DiffEngine,
+        secrets: dict[str, dict[str, str]] | None = None,
+    ) -> None:
+        self.config = config
+        self.state = state
+        self.connectors = connectors
+        self.dialects = dialects
+        self.session = session
+        self.diff_engine = diff_engine
+        self.secrets = secrets or {}
+        self.generator = QueryGenerator()
+
+    def _config_hash(self) -> str:
+        payload = json.dumps(self.config.model_dump(mode="json"), sort_keys=True)
+        return hashlib.md5(payload.encode()).hexdigest()
+
+    def run(self, run_id: str, resume: bool = False) -> RunReport:
+        if not resume:
+            self.state.create_run(
+                run_id,
+                self._config_hash(),
+                self.config.runtime.hash_function,
+                self.config.runtime.hash_version,
+            )
+        else:
+            self.state.reset_in_progress(run_id)
+
+        staging_root = self.config.runtime.temp_dir / "staging" / run_id
+        staging = StagingArea(self.session, staging_root, pysecrets.token_urlsafe(24))
+        guard = MemoryGuard(
+            lambda: psutil.Process().memory_info().rss,
+            self.config.runtime.rss_guard_percent,
+        )
+        outcomes = []
+        try:
+            for table in self.config.tables:
+                try:
+                    outcomes.append(self._run_table(table, run_id, staging, guard, resume))
+                except Exception as exc:
+                    self.state.set_table_status(run_id, table.name, "error", str(exc))
+                    outcomes.append(TableOutcome(table.name, "error", error=str(exc)))
+            status = _run_status(outcomes)
+            self.state.finish_run(run_id, status)
+            return RunReport(run_id, status, outcomes)
+        finally:
+            staging.cleanup()
+
+    def _run_table(self, table, run_id, staging, guard, resume):
+        source_config = self.config.connections[table.source.connection]
+        destination_config = self.config.connections[table.destination.connection]
+        source_connector = self.connectors.create(
+            source_config, self.secrets.get(table.source.connection, {})
+        )
+        destination_connector = self.connectors.create(
+            destination_config, self.secrets.get(table.destination.connection, {})
+        )
+        source_connector.connect()
+        destination_connector.connect()
+        try:
+            source_dialect = self.dialects.get(source_connector.dialect_name)
+            destination_dialect = self.dialects.get(destination_connector.dialect_name)
+            source_columns = normalize_columns(
+                source_connector.get_columns(table.source), table.column_map
+            )
+            destination_columns = normalize_columns(
+                destination_connector.get_columns(table.destination)
+            )
+            self.state.upsert_table(run_id, table.name, table.effective_mode)
+            schema = compare_schemas(
+                source_columns, destination_columns, set(table.exclude_columns)
+            )
+            self.state.set_table_status(run_id, table.name, "schema_checked")
+            if table.effective_mode == "schema_only":
+                self.state.set_table_status(run_id, table.name, "schema_only")
+                return TableOutcome(table.name, "schema_only")
+
+            key = table.key or []
+            compared = (
+                set(table.compare.columns)
+                if table.compare.columns
+                else {column.name for column in source_columns} - set(key)
+            )
+            if not schema.is_compatible(compared, set(key)):
+                if table.compare.allow_schema_mismatch:
+                    self.state.set_table_status(run_id, table.name, "schema_warning")
+                else:
+                    self.state.set_table_status(run_id, table.name, "incompatible")
+                    return TableOutcome(table.name, "incompatible")
+
+            chunks = plan_chunks(
+                table.source,
+                source_connector,
+                table.destination,
+                destination_connector,
+                table.key,
+                table.chunk_by,
+                self.config.runtime.max_rows_per_chunk,
+            )
+            pending = self._prepare_chunks(run_id, table, chunks, resume)
+            fingerprinter = FingerprintEngine(self.generator, staging, self.session, guard)
+            outcome = TableOutcome(table.name, "clean", chunks=len(chunks))
+            for chunk in chunks:
+                if chunk.id not in pending:
+                    continue
+                self.state.set_chunk_status(
+                    run_id,
+                    table.name,
+                    chunk.id,
+                    "keyhash",
+                    predicate_hash=_predicate_hash(chunk),
+                )
+                result = fingerprinter.run(
+                    table.source,
+                    source_connector,
+                    table.destination,
+                    destination_connector,
+                    source_columns,
+                    table.key,
+                    chunk,
+                    source_dialect,
+                    self.config.runtime.hash_function,
+                    destination_dialect=destination_dialect,
+                )
+                counts = _counts(result)
+                if result.status == "mismatch" and table.key and result.different_keys is not None:
+                    drill = Drilldown(self.session, staging, self.diff_engine, self.generator).run(
+                        table.source,
+                        source_connector,
+                        table.destination,
+                        destination_connector,
+                        source_columns,
+                        table.key,
+                        result.different_keys,
+                        table.compare,
+                    )
+                    counts.update(
+                        different=drill.different,
+                        left_only=drill.left_only,
+                        right_only=drill.right_only,
+                    )
+                self.state.set_chunk_status(
+                    run_id, table.name, chunk.id, result.status, counts=counts
+                )
+                if result.status == "mismatch":
+                    outcome.status = "mismatch"
+                    outcome.different += counts.get("different", 0)
+                    outcome.left_only += counts.get("left_only", 0)
+                    outcome.right_only += counts.get("right_only", 0)
+            self.state.set_table_status(run_id, table.name, outcome.status)
+            return outcome
+        finally:
+            source_connector.close()
+            destination_connector.close()
+
+    def _prepare_chunks(self, run_id, table, chunks: list[Chunk], resume: bool) -> set[str]:
+        if resume:
+            return set(self.state.pending_chunks(run_id, table.name))
+        for chunk in chunks:
+            self.state.set_chunk_status(
+                run_id,
+                table.name,
+                chunk.id,
+                "pending",
+                predicate_hash=_predicate_hash(chunk),
+            )
+        return {chunk.id for chunk in chunks}
+
+
+def _predicate_hash(chunk: Chunk) -> str:
+    payload = repr(tuple((item.column, item.op, item.value) for item in chunk.predicates))
+    return hashlib.md5(payload.encode()).hexdigest()
+
+
+def _counts(result) -> dict[str, int]:
+    return {
+        "left_count": result.left_count,
+        "right_count": result.right_count,
+        "different": result.different,
+        "left_only": result.left_only,
+        "right_only": result.right_only,
+    }
+
+
+def _run_status(outcomes: list[TableOutcome]) -> str:
+    if any(outcome.status == "error" for outcome in outcomes):
+        return "error"
+    if any(outcome.status == "mismatch" for outcome in outcomes):
+        return "mismatch"
+    return "clean"

@@ -11,8 +11,17 @@ ALIASES = {
     "CHARACTER VARYING": "VARCHAR",
     "INT": "INTEGER",
     "INT4": "INTEGER",
-    "INT8": "BIGINT",
+    "INT64": "BIGINT",
+    "INT32": "INTEGER",
+    "INT16": "SMALLINT",
+    "INT8": "TINYINT",
+    "UINT64": "UBIGINT",
+    "UINT32": "UINTEGER",
+    "UINT16": "USMALLINT",
+    "UINT8": "UTINYINT",
     "DATETIME": "TIMESTAMP",
+    "DATE32": "DATE",
+    "DATE64": "DATE",
     "BOOL": "BOOLEAN",
     "BINARY": "BLOB",
     "VARBINARY": "BLOB",
@@ -27,13 +36,21 @@ class LogicalColumn:
     physical_name: str | None = None
     source_name: str | None = None
 
+    @property
+    def physical(self) -> str:
+        return self.physical_name or self.name
+
 
 def normalize_type(type_name: str) -> str:
     normalized = re.sub(r"\s+", " ", type_name.strip().upper())
     if normalized.startswith(COMPLEX_TYPES):
         raise UnsupportedTypeError(f"unsupported complex type: {type_name}")
+    if normalized.startswith("DECIMAL128"):
+        normalized = normalized.replace("DECIMAL128", "DECIMAL")
     if normalized.startswith("DECIMAL"):
         return re.sub(r"\s+", "", normalized)
+    if normalized.startswith("TIMESTAMP"):
+        return "TIMESTAMP"
     return ALIASES.get(normalized, normalized)
 
 
