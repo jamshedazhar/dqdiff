@@ -79,8 +79,12 @@ class DuckDBCatalogBase(Connector):
     def estimate_rows(self, ref: SourceRef) -> int | None:
         return None
 
+    @property
+    def arrow_batch_size(self) -> int:
+        return int(self.config.options.get("arrow_batch_size", 100_000))
+
     def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
-        return self.connection.sql(sql).to_arrow_table().to_reader()
+        return self.connection.sql(sql).to_arrow_reader(self.arrow_batch_size)
 
     def scan_by_keys(
         self,
@@ -103,8 +107,6 @@ class DuckDBCatalogBase(Connector):
         join = " AND ".join(
             f"data.{quote(column)} = keys.{quote(column)}" for column in key_columns
         )
-        return (
-            self.connection.sql(f"SELECT {projection} FROM {relation} data JOIN keys ON {join}")
-            .to_arrow_table()
-            .to_reader()
-        )
+        return self.connection.sql(
+            f"SELECT {projection} FROM {relation} data JOIN keys ON {join}"
+        ).to_arrow_reader(self.arrow_batch_size)

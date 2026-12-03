@@ -7,6 +7,14 @@ from dqdiff.connectors.base import ColumnInfo, Connector, Partition
 from dqdiff.connectors.query import columns_from_query, query_table_sql
 
 
+def _arrow_batches(value: object) -> list[pa.RecordBatch]:
+    if isinstance(value, pa.RecordBatch):
+        return [value]
+    if isinstance(value, pa.Table):
+        return value.to_batches()
+    return pa.Table.from_pylist(list(value)).to_batches()
+
+
 def literal(value: object) -> str:
     if value is None:
         return "NULL"
@@ -63,14 +71,31 @@ class MaxComputeConnector(Connector):
             raise RuntimeError("connector is not connected")
         instance = self._client.execute_sql(sql)
         reader = instance.open_reader(tunnel=True, limit=False, arrow=True)
+        iterator = iter(reader)
         try:
-            batches = list(reader)
-            schema = getattr(reader, "schema", None)
-            if not batches and schema is not None:
-                return pa.Table.from_batches([], schema=schema).to_reader()
-            return pa.Table.from_batches(batches).to_reader()
-        finally:
+            first = next(iterator)
+        except StopIteration:
             reader.close()
+            schema = getattr(reader, "schema", None)
+            if schema is None:
+                return pa.table({}).to_reader()
+            return pa.Table.from_batches([], schema=schema).to_reader()
+
+        first_batches = _arrow_batches(first)
+        schema = first_batches[0].schema if first_batches else getattr(reader, "schema", None)
+
+        def batches():
+            try:
+                yield from first_batches
+                for item in iterator:
+                    yield from _arrow_batches(item)
+            finally:
+                reader.close()
+
+        if schema is None:
+            batches_list = list(batches())
+            return pa.Table.from_batches(batches_list).to_reader()
+        return pa.RecordBatchReader.from_batches(schema, batches())
 
     def scan_by_keys(
         self,

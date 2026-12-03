@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pyarrow as pa
 
+from dqdiff.errors import CleanupError, MemoryBudgetExceeded
 from dqdiff.runtime.duckdb_session import DuckDBSession
+from dqdiff.runtime.memory_guard import MemoryGuard, guard_reader
 
 KEY_NAME = "stage_key"
 
@@ -14,11 +16,19 @@ def _literal(value: str) -> str:
 
 
 class StagingArea:
-    def __init__(self, session: DuckDBSession, root: Path, key: str) -> None:
+    def __init__(
+        self,
+        session: DuckDBSession,
+        root: Path,
+        key: str,
+        max_bytes: int | None = None,
+    ) -> None:
         if len(key) not in {16, 24, 32}:
             raise ValueError("Parquet key must be 16, 24, or 32 characters")
         self.session = session
         self.root = root
+        self.max_bytes = max_bytes
+        self.bytes_written = 0
         self.root.mkdir(parents=True, exist_ok=True)
         self.session.connection.execute(
             f"PRAGMA add_parquet_key({_literal(KEY_NAME)}, {_literal(key)})"
@@ -30,21 +40,32 @@ class StagingArea:
 
     def _copy(self, select_sql: str, path: Path) -> Path:
         if path.exists():
+            self.bytes_written -= path.stat().st_size
             path.unlink()
         self.session.connection.execute(
             f"COPY ({select_sql}) TO {_literal(path.as_posix())} "
             f"(FORMAT parquet, COMPRESSION zstd, "
             f"ENCRYPTION_CONFIG {{footer_key: {_literal(KEY_NAME)}}})"
         )
+        self.bytes_written += path.stat().st_size
+        if self.max_bytes is not None and self.bytes_written > self.max_bytes:
+            raise MemoryBudgetExceeded(
+                f"staging used {self.bytes_written} bytes, budget is {self.max_bytes} bytes"
+            )
         return path
 
     def write_sql(self, name: str, sql: str) -> Path:
         return self._copy(sql, self._path(name))
 
-    def write_reader(self, name: str, reader: pa.RecordBatchReader) -> Path:
+    def write_reader(
+        self,
+        name: str,
+        reader: pa.RecordBatchReader,
+        guard: MemoryGuard | None = None,
+    ) -> Path:
         view = f"staging_{re.sub(r'[^A-Za-z0-9_]+', '_', name)}"
         connection = self.session.connection
-        connection.register(view, reader)
+        connection.register(view, guard_reader(reader, guard))
         try:
             return self._copy(f'SELECT * FROM "{view}"', self._path(name))
         finally:
@@ -57,7 +78,16 @@ class StagingArea:
         )
 
     def delete(self, path: Path) -> None:
-        path.unlink(missing_ok=True)
+        if path.exists():
+            self.bytes_written -= path.stat().st_size
+            path.unlink(missing_ok=True)
 
     def cleanup(self) -> None:
-        shutil.rmtree(self.root, ignore_errors=True)
+        try:
+            shutil.rmtree(self.root)
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise CleanupError(f"could not remove staging directory {self.root}") from exc
+        if self.root.exists():
+            raise CleanupError(f"staging directory still exists after cleanup: {self.root}")

@@ -50,7 +50,7 @@ class FakeConnector(Connector):
         connection.execute("SET TimeZone='UTC'")
         for name, table in self.tables.items():
             connection.register(name, table)
-        return connection.sql(sql).to_arrow_table().to_reader()
+        return connection.sql(sql).to_arrow_reader(10_000)
 
     def scan_by_keys(
         self,
@@ -68,4 +68,4 @@ class FakeConnector(Connector):
             f"data.{quote(column)} = keys.{quote(column)}" for column in key_columns
         )
         sql = f"SELECT {projection} FROM data JOIN keys ON {join}"
-        return connection.sql(sql).to_arrow_table().to_reader()
+        return connection.sql(sql).to_arrow_reader(10_000)

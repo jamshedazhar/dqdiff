@@ -102,11 +102,17 @@ class FingerprintEngine:
         connection = self.session.connection
         try:
             paths.append(
-                self.staging.write_reader("left_keys", source_connector.execute_arrow(left_sql))
+                self.staging.write_reader(
+                    "left_keys",
+                    source_connector.execute_arrow(left_sql),
+                    guard=self.guard,
+                )
             )
             paths.append(
                 self.staging.write_reader(
-                    "right_keys", destination_connector.execute_arrow(right_sql)
+                    "right_keys",
+                    destination_connector.execute_arrow(right_sql),
+                    guard=self.guard,
                 )
             )
             for name, path in zip(("fp_left", "fp_right"), paths, strict=True):

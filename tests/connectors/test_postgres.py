@@ -45,12 +45,14 @@ def test_scan_by_keys_batches_native_in_queries():
     connection = FakeDuckDBConnection()
     instance._connection = connection
 
-    instance.scan_by_keys(
+    reader = instance.scan_by_keys(
         SourceRef(connection="postgres", database="public", table="orders"),
         ["id"],
         pa.table({"id": [1, 2, 3]}),
         ["name"],
     )
+
+    reader.read_all()
 
     assert len(connection.queries) == 2
     assert '"public"."orders"' in connection.queries[0]

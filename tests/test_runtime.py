@@ -5,9 +5,10 @@ import pyarrow as pa
 import pytest
 
 from dqdiff.config.models import RuntimeConfig
-from dqdiff.errors import MemoryBudgetExceeded
+from dqdiff.errors import CleanupError, MemoryBudgetExceeded
 from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.runtime.memory_guard import MemoryGuard
+from dqdiff.runtime.paths import parse_size, sweep_staging
 from dqdiff.runtime.staging import StagingArea
 
 
@@ -54,6 +55,49 @@ def test_staging_roundtrip_and_delete(tmp_path):
 
         staging.delete(path)
         assert not path.exists()
+
+
+def test_parse_size_units():
+    assert parse_size("1") == 1
+    assert parse_size("2KB") == 2048
+    assert parse_size("3 GB") == 3 * 1024**3
+
+
+def test_staging_budget_is_enforced(tmp_path):
+    with DuckDBSession(runtime(tmp_path)) as session:
+        staging = StagingArea(
+            session,
+            tmp_path / "stage",
+            "0123456789abcdef0123456789abcdef",
+            max_bytes=1,
+        )
+        with pytest.raises(MemoryBudgetExceeded):
+            staging.write_sql("left", "SELECT * FROM range(10)")
+
+
+def test_cleanup_failure_is_reported(tmp_path, monkeypatch):
+    with DuckDBSession(runtime(tmp_path)) as session:
+        staging = StagingArea(session, tmp_path / "stage", "0123456789abcdef0123456789abcdef")
+
+        def fail(*args, **kwargs):
+            raise OSError("locked")
+
+        monkeypatch.setattr("dqdiff.runtime.staging.shutil.rmtree", fail)
+        with pytest.raises(CleanupError):
+            staging.cleanup()
+
+
+def test_orphan_staging_directories_are_swept(tmp_path):
+    parent = tmp_path / "temp" / "staging"
+    (parent / "old_run").mkdir(parents=True)
+    (parent / "keep_run").mkdir()
+    (parent / "not-a-run!").mkdir()
+
+    removed = sweep_staging(tmp_path / "temp", keep_run_id="keep_run")
+
+    assert [path.name for path in removed] == ["old_run"]
+    assert (parent / "keep_run").exists()
+    assert (parent / "not-a-run!").exists()
 
 
 def test_write_sql_and_cleanup(tmp_path):

@@ -9,6 +9,7 @@ from dqdiff.connectors.base import ColumnInfo, Connector
 from dqdiff.errors import DqdiffError
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
+from dqdiff.runtime.memory_guard import MemoryGuard
 from dqdiff.runtime.staging import StagingArea
 
 
@@ -142,12 +143,14 @@ class Drilldown:
         engine: DiffEngine,
         generator: QueryGenerator,
         batch_size: int = 50_000,
+        guard: MemoryGuard | None = None,
     ) -> None:
         self.session = session
         self.staging = staging
         self.engine = engine
         self.generator = generator
         self.batch_size = batch_size
+        self.guard = guard
 
     def run(
         self,
@@ -186,6 +189,7 @@ class Drilldown:
                         source_connector.scan_by_keys(
                             source, source_keys, source_key_table, source_projection
                         ),
+                        guard=self.guard,
                     )
                 )
                 paths.append(
@@ -194,6 +198,7 @@ class Drilldown:
                         destination_connector.scan_by_keys(
                             destination, target_keys, target_key_table, target_projection
                         ),
+                        guard=self.guard,
                     )
                 )
                 for name, path, side_columns in zip(

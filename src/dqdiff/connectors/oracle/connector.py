@@ -158,20 +158,28 @@ class OracleConnector(Connector):
         if self._client is None:
             raise RuntimeError("connector is not connected")
         cursor = self._client.cursor()
-        try:
-            cursor.execute(sql)
-            names = [description[0] for description in cursor.description or ()]
-            tables = []
-            while rows := cursor.fetchmany(self.fetch_size):
-                tables.append(
-                    pa.Table.from_pylist([dict(zip(names, row, strict=True)) for row in rows])
-                )
-        finally:
-            cursor.close()
-        if not tables:
-            empty = {name: pa.array([], type=pa.null()) for name in names}
-            return pa.table(empty).to_reader()
-        return pa.concat_tables(tables, promote_options="permissive").to_reader()
+        cursor.execute(sql)
+        names = [description[0] for description in cursor.description or ()]
+
+        def convert(rows) -> pa.Table:
+            return pa.Table.from_pylist([dict(zip(names, row, strict=True)) for row in rows])
+
+        first_rows = cursor.fetchmany(self.fetch_size)
+        first = convert(first_rows) if first_rows else None
+        schema = (
+            first.schema if first is not None else pa.schema([(name, pa.null()) for name in names])
+        )
+
+        def batches():
+            try:
+                if first is not None:
+                    yield from first.to_batches()
+                while rows := cursor.fetchmany(self.fetch_size):
+                    yield from convert(rows).to_batches()
+            finally:
+                cursor.close()
+
+        return pa.RecordBatchReader.from_batches(schema, batches())
 
     def scan_by_keys(
         self,

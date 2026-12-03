@@ -119,7 +119,7 @@ def test_scan_by_keys_batches_in_queries(monkeypatch):
         return pa.table({"NAME": []}).to_reader()
 
     monkeypatch.setattr(instance, "execute_arrow", fake_execute)
-    instance.scan_by_keys(
+    reader = instance.scan_by_keys(
         SourceRef(connection="oracle", database="SALES", table="ORDERS"),
         ["ID", "DT"],
         pa.table(
@@ -130,6 +130,7 @@ def test_scan_by_keys_batches_in_queries(monkeypatch):
         ),
         ["NAME"],
     )
+    reader.read_all()
 
     assert len(captured) == 2
     assert '"SALES"."ORDERS"' in captured[0]

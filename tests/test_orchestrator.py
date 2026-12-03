@@ -28,13 +28,18 @@ def mapping(
     column_map: dict[str, str] | None = None,
     exclude_columns: list[str] | None = None,
     compare: CompareOptions | None = None,
+    max_temp_bytes: str = "50GB",
 ) -> MappingConfig:
     return MappingConfig(
         connections={
             "src": ConnectionConfig(type="fake", options={"side": "left"}),
             "dst": ConnectionConfig(type="fake", options={"side": "right"}),
         },
-        runtime=RuntimeConfig(temp_dir=tmp_path / "temp", max_rows_per_chunk=2),
+        runtime=RuntimeConfig(
+            temp_dir=tmp_path / "temp",
+            max_rows_per_chunk=2,
+            max_temp_bytes=max_temp_bytes,
+        ),
         tables=[
             TableMapping(
                 name="t",
@@ -59,6 +64,7 @@ def build(
     column_map=None,
     exclude_columns=None,
     compare=None,
+    max_temp_bytes="50GB",
 ):
     registry = ConnectorRegistry()
     registry.register(
@@ -77,6 +83,7 @@ def build(
         column_map,
         exclude_columns,
         compare,
+        max_temp_bytes,
     )
     session = DuckDBSession(config.runtime)
     diff = FakeDiffEngine(DiffSummary(0, 1, 0, 0))
@@ -93,6 +100,54 @@ def test_clean_table(tmp_path):
     report = orchestrator.run(run_id="r1")
     assert report.tables[0].status == "clean", report.tables[0].error
     assert diff.calls == []
+    state.close()
+    session.close()
+
+
+def test_connections_are_reused_across_tables(tmp_path):
+    opened = []
+    closed = []
+
+    class CountingFake(FakeConnector):
+        def close(self):
+            closed.append(self)
+
+    def factory(connection, secrets):
+        opened.append(connection.options["side"])
+        rows = {"id": [1], "name": ["a"]}
+        return CountingFake({"t": pa.table(rows)})
+
+    registry = ConnectorRegistry()
+    registry.register("fake", factory)
+    dialects = DialectRegistry()
+    dialects.register("fake", DuckDBDialect)
+    state = StateStore(tmp_path / "state.duckdb")
+    config = mapping(tmp_path, ["id"])
+    config.tables = [
+        config.tables[0].model_copy(update={"name": f"t{index}"}) for index in range(3)
+    ]
+    session = DuckDBSession(config.runtime)
+    orchestrator = Orchestrator(
+        config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0))
+    )
+    orchestrator.run(run_id="r1")
+
+    assert opened == ["left", "right"]
+    assert len(closed) == 2
+    state.close()
+    session.close()
+
+
+def test_budget_failure_maps_to_error_budget(tmp_path):
+    orchestrator, state, session, _ = build(
+        tmp_path,
+        {"id": [1, 2], "name": ["a", "b"]},
+        {"id": [1, 2], "name": ["x", "y"]},
+        max_temp_bytes="1B",
+    )
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "error_budget", report.tables[0].error
     state.close()
     session.close()
 

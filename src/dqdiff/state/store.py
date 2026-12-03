@@ -200,6 +200,7 @@ class StateStore:
                 coalesce(sum(right_only), 0),
                 coalesce(sum(duplicate_keys), 0),
                 max(CASE WHEN status = 'mismatch' THEN 1 ELSE 0 END),
+                max(CASE WHEN status = 'error' THEN 1 ELSE 0 END),
                 max(CASE WHEN status = 'error_budget' THEN 1 ELSE 0 END)
             FROM chunks
             WHERE run_id = ? AND table_name = ?
@@ -219,6 +220,7 @@ class StateStore:
             "duplicate_keys": int(row[7]),
             "mismatch": int(row[8]),
             "error": int(row[9]),
+            "budget": int(row[10]),
         }
 
     def pending_chunks(self, run_id: str, table_name: str) -> list[str]:

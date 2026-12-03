@@ -69,11 +69,9 @@ class MSSQLConnector(DuckDBCatalogBase):
         return None
 
     def _scan_sql(self, sql: str) -> pa.RecordBatchReader:
-        return (
-            self.connection.sql(f"SELECT * FROM mssql_scan({literal(self.alias)}, {literal(sql)})")
-            .to_arrow_table()
-            .to_reader()
-        )
+        return self.connection.sql(
+            f"SELECT * FROM mssql_scan({literal(self.alias)}, {literal(sql)})"
+        ).to_arrow_reader(100_000)
 
     def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
         return self._scan_sql(sql)

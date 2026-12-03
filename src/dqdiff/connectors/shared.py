@@ -1,5 +1,5 @@
 import datetime as dt
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 import pyarrow as pa
 
@@ -32,12 +32,18 @@ def batched_in_scan(
     key_sql = ", ".join(quote(column) for column in key_columns)
     if keys.num_rows == 0:
         return execute(f"SELECT {projection} FROM {table_sql} WHERE 1 = 0")
-    tables = []
+    sqls = []
     for offset in range(0, keys.num_rows, batch_size):
         rows = keys.slice(offset, batch_size).to_pylist()
         values = ", ".join(
             "(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in rows
         )
-        sql = f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})"
-        tables.append(execute(sql).read_all())
-    return pa.concat_tables(tables).to_reader()
+        sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
+    first = execute(sqls[0])
+
+    def batches() -> Iterator[pa.RecordBatch]:
+        yield from first
+        for sql in sqls[1:]:
+            yield from execute(sql)
+
+    return pa.RecordBatchReader.from_batches(first.schema, batches())

@@ -8,6 +8,9 @@ class FakeDuckDBResult:
     def to_arrow_table(self) -> pa.Table:
         return self.table
 
+    def to_arrow_reader(self, batch_size: int = 1_000_000) -> pa.RecordBatchReader:
+        return self.table.to_reader(max_chunksize=batch_size)
+
 
 class FakeDuckDBConnection:
     def __init__(self, table: pa.Table | None = None) -> None:

@@ -1,6 +1,7 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import psutil
+import pyarrow as pa
 
 from dqdiff.errors import MemoryBudgetExceeded
 
@@ -20,3 +21,19 @@ class MemoryGuard:
         rss = self.rss_reader()
         if rss > self.limit_bytes:
             raise MemoryBudgetExceeded(f"process RSS {rss} exceeds budget {self.limit_bytes} bytes")
+
+
+def guard_reader(
+    reader: pa.RecordBatchReader,
+    guard: MemoryGuard | None,
+) -> pa.RecordBatchReader:
+    if guard is None:
+        return reader
+    schema = reader.schema
+
+    def batches() -> Iterator[pa.RecordBatch]:
+        for batch in reader:
+            guard.check()
+            yield batch
+
+    return pa.RecordBatchReader.from_batches(schema, batches())
