@@ -8,10 +8,10 @@ Base: `855dd86` (`main`: spec/plan/ADR/RFC)
 
 The hardening plan is complete except for the AWS Glue and DLF Paimon live checks, which are blocked by the environment. No failure was suppressed or reported as a pass.
 
-- Fast suite: `uv run pytest -q` -> **287 passed, 28 skipped, 2 deselected**.
+- Fast suite: `uv run pytest -q` -> **300 passed, 28 skipped, 2 deselected**.
 - Lint/format: `uv run ruff check .` and `uv run ruff format --check .` -> clean.
 - Real `duck_diff` extension: default mismatch summary and bounded drilldown pass (`tests/test_duckdiff_integration.py`, `tests/test_bounded_drilldown.py`).
-- Real Podman databases: **12 passed** against MySQL 8.4, PostgreSQL 17, SQL Server 2022, and Oracle Free 23-slim.
+- Real Podman databases: **12 passed** against MySQL 8.4, PostgreSQL 17, SQL Server 2022, and Oracle Free 23-slim (final run 88.9 s).
 - Real MaxCompute: **1 passed** against the existing `test_jam` project; disposable table created and dropped.
 - Scale: 10M-row chunked/clean test passed in ~25 s; 100M opt-in not run.
 - Packaging: wheel and sdist built successfully.
@@ -46,6 +46,12 @@ Bugs found and fixed during this validation:
 - MSSQL `CONCAT` with one compared column is avoided.
 - MaxCompute/Paimon/Oracle/MySQL ``IN`` scans are batched; empty MaxCompute results keep a typed Arrow schema.
 - MaxCompute DATETIME and TIMESTAMP use the correct `TO_CHAR` overload, decimals use `FORMAT_NUMBER` with commas removed, and PyODPS timezone conversion is disabled to keep UTC canonical values stable.
+- SQL validation now rejects backslash escape ambiguity and dangerous read-only-looking functions (`dblink_exec`, `pg_read_file`, `read_text`, `utl_http`, `OPENROWSET`, and similar).
+- Schema-only runs report `schema_mismatch` when types/columns differ; drilldown that finds only tolerance-equal rows now clears the fingerprint mismatch; resume invalidates stale chunk plans.
+- Binary chunk keys fail closed. Null-key drilldown is supported for local joins and generated as `IS NULL` predicates for remote key scans.
+- TLS now verifies servers by default: Postgres `verify-full`, MySQL `verify_identity`, SQL Server certificate verification on. Local-disposable tests explicitly disable verification.
+- Planner min/max, distinct-value, and bounded-count queries now apply the table `where` filter.
+- State chunk inserts use an explicit column list so old state databases migrate safely.
 
 ## MaxCompute validation
 
@@ -54,6 +60,13 @@ Project: `test_jam` (pre-existing; no project was created). Table `dqdiff_valida
 - clean run: `clean`, `identical=3`;
 - one-row changed decimal: `mismatch`, `different=1`;
 - table dropped in `finally`; `list_tables()` is empty afterwards.
+
+## Residual risks
+
+- MySQL `TIMESTAMP` and SQL Server `DATETIMEOFFSET` canonicalization still depends on the remote session timezone. The live fixtures use DATETIME/DATETIME2 without offsets; configure those servers to UTC for cross-zone comparisons.
+- Quoted mixed-case Oracle objects require `query` mode; table identifiers are upper-cased.
+- DLF Paimon and AWS Glue are not live-validated in this environment.
+- Binary keys fail closed during planning; use a text key or `single_chunk`.
 
 ## Blocked validations
 
@@ -110,3 +123,4 @@ CREATECATALOG on CATALOG *
 - `33e0f48` MaxCompute validation and connector lifecycle
 - `9594cfe` validation/teardown report
 - `5c4e66c` connector cleanup on failed setup
+- `9c98871` adversarial review gap fixes
