@@ -8,6 +8,7 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
 from dqdiff.connectors.query import query_schema_sql, query_table_sql
 from dqdiff.connectors.shared import batched_in_scan
+from dqdiff.errors import DqdiffError
 
 
 def quote(identifier: str) -> str:
@@ -122,6 +123,15 @@ class OracleConnector(Connector):
     def connect(self) -> None:
         import oracledb
 
+        dsn = self.config.options.get("dsn")
+        if (
+            self.config.options.get("require_tls", True)
+            and dsn is not None
+            and not str(dsn).lower().startswith("tcps")
+        ):
+            raise DqdiffError(
+                "Oracle DSN must use TCPS; set require_tls: false for a local non-TLS database"
+            )
         if hasattr(oracledb, "defaults"):
             oracledb.defaults.fetch_decimals = True
         self._client = oracledb.connect(

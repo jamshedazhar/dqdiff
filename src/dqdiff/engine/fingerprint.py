@@ -185,9 +185,13 @@ class FingerprintEngine:
 
             compare = self.generator.keyless_compare_sql("fp_left", "fp_right")
             rows = connection.sql(f"SELECT * FROM ({compare}) AS c").to_arrow_table().to_pylist()
-            left_only = sum(1 for row in rows if row["left_count"] and not row["right_count"])
-            right_only = sum(1 for row in rows if row["right_count"] and not row["left_count"])
-            different = sum(1 for row in rows if row["left_count"] and row["right_count"])
+            left_only = sum(row["left_count"] for row in rows if not row["right_count"])
+            right_only = sum(row["right_count"] for row in rows if not row["left_count"])
+            different = sum(
+                max(row["left_count"], row["right_count"])
+                for row in rows
+                if row["left_count"] and row["right_count"]
+            )
             return ChunkFingerprint(
                 "mismatch" if rows else "clean",
                 left_count,

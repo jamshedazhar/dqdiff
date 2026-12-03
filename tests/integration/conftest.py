@@ -235,6 +235,7 @@ def oracle() -> Database:
             "user": "dqdiff",
             "password": "secret",
             "schema": "DQDIFF",
+            "require_tls": False,
         },
         created=created,
     )
