@@ -82,6 +82,13 @@ def test_omitted_key_selects_keyless_mode(tmp_path):
     assert config.tables[0].effective_mode == "keyless"
 
 
+def test_rejects_memory_limit_above_half_of_ram(tmp_path):
+    text = BASE.replace("temp_dir: .tmp", "temp_dir: .tmp\n  duckdb_memory_limit: 60%")
+
+    with pytest.raises(MappingValidationError, match="between 1 and 50"):
+        load_mapping(write_mapping(tmp_path, text))
+
+
 def test_rejects_unknown_hash_function(tmp_path):
     text = BASE.replace("  temp_dir: .tmp", "  temp_dir: .tmp\n  hash_function: crc32")
 

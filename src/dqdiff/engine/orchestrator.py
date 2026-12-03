@@ -244,7 +244,7 @@ def _counts(result) -> dict[str, int]:
 
 
 def _run_status(outcomes: list[TableOutcome]) -> str:
-    if any(outcome.status == "error" for outcome in outcomes):
+    if any(outcome.status in {"error", "incompatible"} for outcome in outcomes):
         return "error"
     if any(outcome.status == "mismatch" for outcome in outcomes):
         return "mismatch"

@@ -109,6 +109,7 @@ def test_schema_mismatch_stops_before_data_scan(tmp_path):
         {"id": [1], "name": ["same"]},
     )
 
+    assert report.status == "error"
     assert report.tables[0].status == "incompatible"
     assert diff.calls == []
     state.close()

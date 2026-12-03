@@ -42,6 +42,13 @@ def validate_mapping(
     runtime = config.runtime
     if runtime.rss_guard_percent < 50 or runtime.rss_guard_percent > 90:
         raise MappingValidationError("rss_guard_percent must be between 50 and 90")
+    if runtime.duckdb_memory_limit.endswith("%"):
+        try:
+            percent = int(runtime.duckdb_memory_limit[:-1])
+        except ValueError as exc:
+            raise MappingValidationError("duckdb_memory_limit must be a size or percent") from exc
+        if not 1 <= percent <= 50:
+            raise MappingValidationError("duckdb_memory_limit percent must be between 1 and 50")
     if runtime.threads < 1:
         raise MappingValidationError("threads must be positive")
     if runtime.max_rows_per_chunk < 1:
