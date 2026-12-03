@@ -138,6 +138,21 @@ def test_schema_only_does_not_scan_data(tmp_path):
     session.close()
 
 
+def test_reordered_columns_are_hash_equivalent(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1], "name": ["same"], "note": ["same"]},
+        {"note": ["same"], "id": [1], "name": ["same"]},
+    )
+
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "clean", report.tables[0].error
+    assert diff.calls == []
+    state.close()
+    session.close()
+
+
 def test_excluded_columns_do_not_affect_fingerprints(tmp_path):
     orchestrator, state, session, diff = build(
         tmp_path,

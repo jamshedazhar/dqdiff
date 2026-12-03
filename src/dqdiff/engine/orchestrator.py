@@ -10,6 +10,7 @@ from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.dialects.registry import DialectRegistry
 from dqdiff.engine.compare import DiffEngine, Drilldown
 from dqdiff.engine.fingerprint import FingerprintEngine
+from dqdiff.engine.plan import ComparisonPlan
 from dqdiff.planner.chunks import Chunk, plan_chunks
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
@@ -134,23 +135,18 @@ class Orchestrator:
                 self.state.set_table_status(run_id, table.name, "schema_only")
                 return TableOutcome(table.name, "schema_only")
 
-            key = table.key or []
-            ignored = set(table.exclude_columns) | set(table.compare.ignore)
-            compared = (
-                set(table.compare.columns) - ignored - set(key)
-                if table.compare.columns
-                else {column.name for column in source_columns} - set(key) - ignored
-            )
-            active = compared | set(key)
-            source_active = [column for column in source_columns if column.name in active]
-            destination_active = [column for column in destination_columns if column.name in active]
-            drill_names = active | set(table.compare.context)
-            source_drill = [column for column in source_columns if column.name in drill_names]
-            destination_drill = [
-                column for column in destination_columns if column.name in drill_names
-            ]
+            plan = ComparisonPlan.build(table, source_columns, destination_columns)
+            key = list(plan.key)
+            compared = set(plan.compared)
+            source_active = list(plan.source_active)
+            destination_active = list(plan.destination_active)
+            source_drill = list(plan.source_drill)
+            destination_drill = list(plan.destination_drill)
             drill_options = table.compare.model_copy(
-                update={"columns": sorted(compared)} if compared else {}
+                update={
+                    "columns": sorted(compared),
+                    "ignore": [],
+                }
             )
             if not schema.is_compatible(compared, set(key)):
                 if table.compare.allow_schema_mismatch:
