@@ -116,7 +116,7 @@ class FingerprintEngine:
                         right_count,
                         duplicate_keys=duplicate_keys,
                     )
-                compare = self.generator.keyed_compare_sql("fp_left", "fp_right")
+                compare = self.generator.keyed_compare_sql("fp_left", "fp_right", key or ())
                 rows = connection.execute(
                     f"SELECT __status, count(*) AS n FROM ({compare}) AS c GROUP BY __status"
                 ).fetchall()
@@ -124,8 +124,10 @@ class FingerprintEngine:
                 different = counts.get("different", 0)
                 different_keys = None
                 if different:
+                    raw_keys = ", ".join(f'"{column}"' for column in key or ())
                     different_keys = connection.sql(
-                        f"SELECT __key FROM ({compare}) AS c WHERE __status = 'different'"
+                        f"SELECT __key, {raw_keys} FROM ({compare}) AS c "
+                        f"WHERE __status = 'different'"
                     ).to_arrow_table()
                 status = (
                     "mismatch"

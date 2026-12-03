@@ -55,7 +55,8 @@ class QueryGenerator:
 
         hash_sql = dialect.row_hash(columns, key, algorithm)
         if key_columns:
-            select = f"{dialect.key_expr(key_columns)} AS __key, {hash_sql} AS __hash"
+            raw_keys = ", ".join(dialect.quote(column.physical) for column in key_columns)
+            select = f"{dialect.key_expr(key_columns)} AS __key, {hash_sql} AS __hash, {raw_keys}"
         else:
             select = f"{hash_sql} AS __hash"
 
@@ -78,12 +79,20 @@ class QueryGenerator:
             f"FROM ({fingerprint_sql}) AS fingerprint"
         )
 
-    def keyed_compare_sql(self, left_table: str, right_table: str) -> str:
+    def keyed_compare_sql(
+        self,
+        left_table: str,
+        right_table: str,
+        key_columns: Sequence[str] = (),
+    ) -> str:
         left = f'"{left_table}"'
         right = f'"{right_table}"'
+        raw_keys = "".join(
+            f', COALESCE(l."{column}", r."{column}") AS "{column}"' for column in key_columns
+        )
         return f"""
             SELECT
-                COALESCE(l.__key, r.__key) AS __key,
+                COALESCE(l.__key, r.__key) AS __key{raw_keys},
                 CASE
                     WHEN l.__key IS NULL THEN 'right_only'
                     WHEN r.__key IS NULL THEN 'left_only'
