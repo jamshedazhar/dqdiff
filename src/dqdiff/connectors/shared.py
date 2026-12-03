@@ -24,6 +24,7 @@ def batched_in_scan(
     columns: Sequence[str],
     quote: Callable[[str], str],
     batch_size: int = 1_000,
+    literal: Callable[[object], str] = sql_value,
 ) -> pa.RecordBatchReader:
     projection = ", ".join(quote(column) for column in columns) or "*"
     key_sql = ", ".join(quote(column) for column in key_columns)
@@ -33,7 +34,7 @@ def batched_in_scan(
     for offset in range(0, keys.num_rows, batch_size):
         rows = keys.slice(offset, batch_size).to_pylist()
         values = ", ".join(
-            "(" + ", ".join(sql_value(row[column]) for column in key_columns) + ")" for row in rows
+            "(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in rows
         )
         sql = f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})"
         tables.append(execute(sql).read_all())

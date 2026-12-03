@@ -1,0 +1,156 @@
+import datetime as dt
+from collections.abc import Sequence
+
+import pyarrow as pa
+
+from dqdiff.config.models import ConnectionConfig, SourceRef
+from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.shared import batched_in_scan
+
+
+def quote(identifier: str) -> str:
+    return '"' + identifier.replace('"', '""') + '"'
+
+
+def literal(value: object) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, dt.datetime):
+        return "TIMESTAMP '" + value.isoformat(sep=" ") + "'"
+    if isinstance(value, dt.date):
+        return "DATE '" + value.isoformat() + "'"
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def oracle_type(data_type: str, precision: int | None, scale: int | None) -> str:
+    base = data_type.upper()
+    if base == "NUMBER":
+        if precision is None:
+            return "DOUBLE"
+        if not scale:
+            if precision > 9:
+                return "BIGINT"
+            return "INTEGER" if precision > 4 else "SMALLINT"
+        return f"DECIMAL({precision},{scale})"
+    if base == "DATE":
+        return "TIMESTAMP"
+    if base in {"CHAR", "NCHAR", "VARCHAR2", "NVARCHAR2", "CLOB", "NCLOB", "ROWID", "UROWID"}:
+        return "VARCHAR"
+    if base in {"RAW", "LONG RAW", "BLOB"}:
+        return "BLOB"
+    if base == "FLOAT":
+        return "DOUBLE"
+    if base == "BINARY_FLOAT":
+        return "FLOAT"
+    if base == "BINARY_DOUBLE":
+        return "DOUBLE"
+    if base.startswith("TIMESTAMP"):
+        return "TIMESTAMP"
+    return base
+
+
+class OracleConnector(Connector):
+    dialect_name = "oracle"
+
+    def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
+        self.config = connection
+        self.secrets = secrets
+        self._client = None
+        self.fetch_size = int(self.config.options.get("fetch_size", 10_000))
+
+    def connect(self) -> None:
+        import oracledb
+
+        self._client = oracledb.connect(
+            user=self.secrets.get("user") or self.config.options.get("user"),
+            password=self.secrets.get("password", ""),
+            dsn=self.config.options.get("dsn"),
+        )
+        cursor = self._client.cursor()
+        try:
+            cursor.execute("SET TRANSACTION READ ONLY")
+        finally:
+            cursor.close()
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    def _owner(self, ref: SourceRef) -> str:
+        owner = ref.database or self.config.options.get("schema") or self.secrets.get("user", "")
+        return str(owner).upper()
+
+    def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
+        if self._client is None:
+            raise RuntimeError("connector is not connected")
+        cursor = self._client.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT column_name, data_type, data_precision, data_scale, nullable
+                FROM all_tab_columns
+                WHERE owner = :owner AND table_name = :table_name
+                ORDER BY column_id
+                """,
+                owner=self._owner(ref),
+                table_name=(ref.table or "").split(".")[-1].upper(),
+            )
+            rows = cursor.fetchall()
+        finally:
+            cursor.close()
+        return [
+            ColumnInfo(name, oracle_type(data_type, precision, scale), nullable == "Y")
+            for name, data_type, precision, scale, nullable in rows
+        ]
+
+    def list_partitions(self, ref: SourceRef) -> list[Partition]:
+        return []
+
+    def estimate_rows(self, ref: SourceRef) -> int | None:
+        return None
+
+    def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
+        if self._client is None:
+            raise RuntimeError("connector is not connected")
+        cursor = self._client.cursor()
+        try:
+            cursor.execute(sql)
+            names = [description[0] for description in cursor.description or ()]
+            tables = []
+            while rows := cursor.fetchmany(self.fetch_size):
+                tables.append(
+                    pa.Table.from_pylist([dict(zip(names, row, strict=True)) for row in rows])
+                )
+        finally:
+            cursor.close()
+        if not tables:
+            empty = {name: pa.array([], type=pa.null()) for name in names}
+            return pa.table(empty).to_reader()
+        return pa.concat_tables(tables, promote_options="permissive").to_reader()
+
+    def scan_by_keys(
+        self,
+        ref: SourceRef,
+        key_columns: Sequence[str],
+        keys: pa.Table,
+        columns: Sequence[str],
+    ) -> pa.RecordBatchReader:
+        if ref.table is None:
+            raise ValueError("table reference is required")
+        names = [self._owner(ref), ref.table]
+        table = ".".join(quote(name) for name in names)
+        return batched_in_scan(
+            self.execute_arrow,
+            table,
+            key_columns,
+            keys,
+            columns,
+            quote,
+            int(self.config.options.get("key_batch_size", 1_000)),
+            literal=literal,
+        )
