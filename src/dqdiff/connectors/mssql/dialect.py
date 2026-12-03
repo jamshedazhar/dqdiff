@@ -30,7 +30,10 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "dec":
             return f"CONVERT(VARCHAR(50), CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})))"
         if tag == "f64":
-            return f"CONVERT(VARCHAR(50), CAST({expr} AS FLOAT), 3)"
+            return (
+                f"CASE WHEN {expr} = 0 THEN '0' "
+                f"ELSE CONVERT(VARCHAR(50), CAST({expr} AS FLOAT), 3) END"
+            )
         if tag == "date":
             return f"CONVERT(VARCHAR(10), {expr}, 23)"
         if tag == "ts":

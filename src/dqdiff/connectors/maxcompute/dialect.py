@@ -24,10 +24,12 @@ class MaxComputeDialect(DuckDBDialect):
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS STRING)"
+        if tag == "f64":
+            return f"CASE WHEN {expr} = 0 THEN '0' ELSE CAST(CAST({expr} AS DOUBLE) AS STRING) END"
         if tag == "date":
             return f"DATE_FORMAT({expr}, 'yyyy-MM-dd')"
         if tag == "ts":
-            return f"DATE_FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.SSSSSS')"
+            return f"DATE_FORMAT(DATEADD({expr}, -8, 'hh'), 'yyyy-MM-dd HH:mm:ss.SSSSSS')"
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":

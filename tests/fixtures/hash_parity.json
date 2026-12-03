@@ -1,0 +1,479 @@
+{
+  "hash_version": 1,
+  "cases": [
+    {
+      "name": "null_vs_empty",
+      "columns": [
+        {
+          "name": "v",
+          "type": "VARCHAR"
+        }
+      ],
+      "left": {
+        "v": null
+      },
+      "right": {
+        "v": ""
+      },
+      "left_hash": "004069c4a873537cf8298f88f864b8a0",
+      "right_hash": "463951342da1b323eec3114377a9fa35",
+      "equal": false
+    },
+    {
+      "name": "trailing_spaces",
+      "columns": [
+        {
+          "name": "v",
+          "type": "VARCHAR"
+        }
+      ],
+      "left": {
+        "v": "a"
+      },
+      "right": {
+        "v": "a "
+      },
+      "left_hash": "2bdddb7bea058d6200a00ecc5de0d13f",
+      "right_hash": "f104ae66e544b54c4462587e422a0c14",
+      "equal": false
+    },
+    {
+      "name": "unicode",
+      "columns": [
+        {
+          "name": "v",
+          "type": "VARCHAR"
+        }
+      ],
+      "left": {
+        "v": "??-??"
+      },
+      "right": {
+        "v": "??-??"
+      },
+      "left_hash": "4caa65c47db5b23cfa2aec07d0f70f71",
+      "right_hash": "4caa65c47db5b23cfa2aec07d0f70f71",
+      "equal": true
+    },
+    {
+      "name": "decimal_scale",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DECIMAL(10,2)"
+        }
+      ],
+      "left": {
+        "v": "1.2"
+      },
+      "right": {
+        "v": "1.20"
+      },
+      "left_hash": "2ea1ed5d7e748db16e5fc5d29a59322d",
+      "right_hash": "2ea1ed5d7e748db16e5fc5d29a59322d",
+      "equal": true
+    },
+    {
+      "name": "timestamp_micros",
+      "columns": [
+        {
+          "name": "v",
+          "type": "TIMESTAMP"
+        }
+      ],
+      "left": {
+        "v": "2026-12-03T01:02:03.123456"
+      },
+      "right": {
+        "v": "2026-12-03T01:02:03.123456"
+      },
+      "left_hash": "26d1aab1df76993cffe06530161b562d",
+      "right_hash": "26d1aab1df76993cffe06530161b562d",
+      "equal": true
+    },
+    {
+      "name": "negative_zero",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": -0.0
+      },
+      "right": {
+        "v": 0.0
+      },
+      "left_hash": "9a89d6e9963efcde6997f50b56b6aaf1",
+      "right_hash": "9a89d6e9963efcde6997f50b56b6aaf1",
+      "equal": true
+    },
+    {
+      "name": "binary_value",
+      "columns": [
+        {
+          "name": "v",
+          "type": "BLOB"
+        }
+      ],
+      "left": {
+        "v": "00ff"
+      },
+      "right": {
+        "v": "00ff"
+      },
+      "left_hash": "c0d56f0bbc32f5d2165cca0e33fb1758",
+      "right_hash": "c0d56f0bbc32f5d2165cca0e33fb1758",
+      "equal": true
+    },
+    {
+      "name": "type_tag_string",
+      "columns": [
+        {
+          "name": "v",
+          "type": "VARCHAR"
+        }
+      ],
+      "left": {
+        "v": "1"
+      },
+      "right": {
+        "v": "1"
+      },
+      "left_hash": "08a73c032e6950308e6d0bebd7fc6bc0",
+      "right_hash": "08a73c032e6950308e6d0bebd7fc6bc0",
+      "equal": true
+    },
+    {
+      "name": "type_tag_integer",
+      "columns": [
+        {
+          "name": "v",
+          "type": "BIGINT"
+        }
+      ],
+      "left": {
+        "v": 1
+      },
+      "right": {
+        "v": 1
+      },
+      "left_hash": "371d5a1c0b664f1360c757fc4621d682",
+      "right_hash": "371d5a1c0b664f1360c757fc4621d682",
+      "equal": true
+    },
+    {
+      "name": "wide_row",
+      "columns": [
+        {
+          "name": "c00",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c01",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c02",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c03",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c04",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c05",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c06",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c07",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c08",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c09",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c10",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c11",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c12",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c13",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c14",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c15",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c16",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c17",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c18",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c19",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c20",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c21",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c22",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c23",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c24",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c25",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c26",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c27",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c28",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c29",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c30",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c31",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c32",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c33",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c34",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c35",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c36",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c37",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c38",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c39",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c40",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c41",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c42",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c43",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c44",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c45",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c46",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c47",
+          "type": "INTEGER"
+        },
+        {
+          "name": "c48",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "c49",
+          "type": "INTEGER"
+        }
+      ],
+      "left": {
+        "c00": "row-00",
+        "c01": 1,
+        "c02": "row-02",
+        "c03": 3,
+        "c04": "row-04",
+        "c05": 5,
+        "c06": "row-06",
+        "c07": 7,
+        "c08": "row-08",
+        "c09": 9,
+        "c10": "row-10",
+        "c11": 11,
+        "c12": "row-12",
+        "c13": 13,
+        "c14": "row-14",
+        "c15": 15,
+        "c16": "row-16",
+        "c17": 17,
+        "c18": "row-18",
+        "c19": 19,
+        "c20": "row-20",
+        "c21": 21,
+        "c22": "row-22",
+        "c23": 23,
+        "c24": "row-24",
+        "c25": 25,
+        "c26": "row-26",
+        "c27": 27,
+        "c28": "row-28",
+        "c29": 29,
+        "c30": "row-30",
+        "c31": 31,
+        "c32": "row-32",
+        "c33": 33,
+        "c34": "row-34",
+        "c35": 35,
+        "c36": "row-36",
+        "c37": 37,
+        "c38": "row-38",
+        "c39": 39,
+        "c40": "row-40",
+        "c41": 41,
+        "c42": "row-42",
+        "c43": 43,
+        "c44": "row-44",
+        "c45": 45,
+        "c46": "row-46",
+        "c47": 47,
+        "c48": "row-48",
+        "c49": 49
+      },
+      "right": {
+        "c00": "row-00",
+        "c01": 1,
+        "c02": "row-02",
+        "c03": 3,
+        "c04": "row-04",
+        "c05": 5,
+        "c06": "row-06",
+        "c07": 7,
+        "c08": "row-08",
+        "c09": 9,
+        "c10": "row-10",
+        "c11": 11,
+        "c12": "row-12",
+        "c13": 13,
+        "c14": "row-14",
+        "c15": 15,
+        "c16": "row-16",
+        "c17": 17,
+        "c18": "row-18",
+        "c19": 19,
+        "c20": "row-20",
+        "c21": 21,
+        "c22": "row-22",
+        "c23": 23,
+        "c24": "row-24",
+        "c25": 25,
+        "c26": "row-26",
+        "c27": 27,
+        "c28": "row-28",
+        "c29": 29,
+        "c30": "row-30",
+        "c31": 31,
+        "c32": "row-32",
+        "c33": 33,
+        "c34": "row-34",
+        "c35": 35,
+        "c36": "row-36",
+        "c37": 37,
+        "c38": "row-38",
+        "c39": 39,
+        "c40": "row-40",
+        "c41": 41,
+        "c42": "row-42",
+        "c43": 43,
+        "c44": "row-44",
+        "c45": 45,
+        "c46": "row-46",
+        "c47": 47,
+        "c48": "row-48",
+        "c49": 49
+      },
+      "left_hash": "2f91d7cbba10311bb1d3841bbb97797c",
+      "right_hash": "2f91d7cbba10311bb1d3841bbb97797c",
+      "equal": true
+    }
+  ]
+}

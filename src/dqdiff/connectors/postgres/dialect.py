@@ -16,6 +16,8 @@ class PostgresDialect(DuckDBDialect):
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS NUMERIC(38, {_decimal_scale(column)})) AS TEXT)"
+        if tag == "f64":
+            return f"CASE WHEN {expr} = 0 THEN '0' ELSE CAST({expr} AS TEXT) END"
         if tag == "date":
             return f"to_char({expr}, 'YYYY-MM-DD')"
         if tag == "ts":

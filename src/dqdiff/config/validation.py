@@ -4,6 +4,7 @@ from dqdiff.config.models import (
     MappingConfig,
 )
 from dqdiff.errors import MappingValidationError
+from dqdiff.security.query import validate_predicate, validate_read_query
 
 
 def connector_type(value: str) -> str:
@@ -33,6 +34,10 @@ def validate_mapping(
                 raise MappingValidationError(
                     f"connection {ref.connection!r} has unknown connector type {connection.type!r}"
                 )
+            if ref.query is not None:
+                validate_read_query(ref.query, single_chunk=table.single_chunk)
+            if ref.where is not None:
+                validate_predicate(ref.where, f"table {table.name!r} {side_name} where")
 
     runtime = config.runtime
     if runtime.rss_guard_percent < 50 or runtime.rss_guard_percent > 90:

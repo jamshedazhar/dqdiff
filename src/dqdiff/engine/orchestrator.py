@@ -147,7 +147,13 @@ class Orchestrator:
                 destination_columns=destination_columns,
             )
             pending = self._prepare_chunks(run_id, table, chunks, resume)
-            fingerprinter = FingerprintEngine(self.generator, staging, self.session, guard)
+            fingerprinter = FingerprintEngine(
+                self.generator,
+                staging,
+                self.session,
+                guard,
+                segment_prepass=self.config.runtime.segment_prepass,
+            )
             outcome = TableOutcome(table.name, "clean", chunks=len(chunks))
             for chunk in chunks:
                 if chunk.id not in pending:

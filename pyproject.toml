@@ -67,6 +67,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
+addopts = "-m 'not scale'"
 markers = [
   "live: requires real cloud credentials and a live source",
   "scale: long-running 10M/100M-row validation",

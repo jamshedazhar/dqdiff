@@ -48,11 +48,13 @@ class FingerprintEngine:
         staging: StagingArea,
         session: DuckDBSession,
         guard: MemoryGuard | None = None,
+        segment_prepass: bool = True,
     ) -> None:
         self.generator = generator
         self.staging = staging
         self.session = session
         self.guard = guard
+        self.segment_prepass = segment_prepass
 
     def run(
         self,
@@ -83,7 +85,7 @@ class FingerprintEngine:
         right_segment = self.generator.segment_checksum_sql(
             right_sql, destination_dialect, keyed=keyed
         )
-        if left_segment and right_segment:
+        if self.segment_prepass and left_segment and right_segment:
             left = _segment(source_connector, left_segment)
             right = _segment(destination_connector, right_segment)
             if left is not None and left == right:

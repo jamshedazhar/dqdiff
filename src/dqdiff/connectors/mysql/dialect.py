@@ -24,6 +24,8 @@ class MySQLDialect(DuckDBDialect):
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS CHAR)"
+        if tag == "f64":
+            return f"CASE WHEN {expr} = 0 THEN '0' ELSE CAST({expr} AS CHAR) END"
         if tag == "date":
             return f"DATE_FORMAT({expr}, '%Y-%m-%d')"
         if tag == "ts":

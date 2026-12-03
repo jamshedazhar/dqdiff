@@ -24,7 +24,10 @@ class OracleDialect(DuckDBDialect):
         if tag == "dec":
             return f"TO_CHAR(CAST({expr} AS NUMBER(38, {_decimal_scale(column)})))"
         if tag == "f64":
-            return f"TO_CHAR(CAST({expr} AS BINARY_DOUBLE), 'TM9')"
+            return (
+                f"CASE WHEN {expr} = 0 THEN '0' "
+                f"ELSE TO_CHAR(CAST({expr} AS BINARY_DOUBLE), 'TM9') END"
+            )
         if tag == "date":
             return f"TO_CHAR({expr}, 'YYYY-MM-DD')"
         if tag == "ts":

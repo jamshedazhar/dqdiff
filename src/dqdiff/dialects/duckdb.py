@@ -70,7 +70,8 @@ class DuckDBDialect(Dialect):
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS VARCHAR)"
         if tag == "f64":
-            return f"printf('%.17g', CAST({expr} AS DOUBLE))"
+            normalized = f"CASE WHEN {expr} = 0 THEN 0.0 ELSE CAST({expr} AS DOUBLE) END"
+            return f"printf('%.17g', {normalized})"
         if tag == "date":
             return f"strftime({expr}, '%Y-%m-%d')"
         if tag == "ts":
