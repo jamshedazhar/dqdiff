@@ -16,11 +16,10 @@ class GlueHiveConnector(DuckDBCatalogBase):
 
     def _create_secret(self, connection: duckdb.DuckDBPyConnection) -> None:
         region = self.config.options.get("region")
-        if region:
-            connection.execute(
-                f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain, "
-                f"REGION '{region}')"
-            )
+        suffix = f", REGION '{region}'" if region else ""
+        connection.execute(
+            f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain{suffix})"
+        )
 
     def attach_sql(self) -> str:
         return f"ATTACH ':' AS \"{self.catalog_alias}\" (TYPE glue, READ_ONLY true)"

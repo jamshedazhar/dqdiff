@@ -7,7 +7,7 @@ def format_summary(report: RunReport) -> str:
         line = (
             f"{table.name}\t{table.status}\tchunks={table.chunks}"
             f"\tdifferent={table.different}\tleft_only={table.left_only}"
-            f"\tright_only={table.right_only}"
+            f"\tright_only={table.right_only}\tduplicate_keys={table.duplicate_keys}"
         )
         if table.error:
             line += f"\terror={table.error}"

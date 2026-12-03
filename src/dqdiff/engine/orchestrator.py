@@ -28,6 +28,7 @@ class TableOutcome:
     different: int = 0
     left_only: int = 0
     right_only: int = 0
+    duplicate_keys: int = 0
     error: str | None = None
 
 
@@ -206,6 +207,7 @@ class Orchestrator:
                     outcome.different += counts.get("different", 0)
                     outcome.left_only += counts.get("left_only", 0)
                     outcome.right_only += counts.get("right_only", 0)
+                    outcome.duplicate_keys += result.duplicate_keys
             self.state.set_table_status(run_id, table.name, outcome.status)
             return outcome
         finally:

@@ -38,6 +38,7 @@ def test_glue_iceberg_attach_and_dialect():
     sql = connector.attach_sql()
     assert "TYPE iceberg" in sql
     assert "ENDPOINT_TYPE 'glue'" in sql
+    assert "READ_ONLY true" in sql
     assert "123" in sql
 
 

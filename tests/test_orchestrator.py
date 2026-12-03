@@ -123,6 +123,22 @@ def test_schema_only_does_not_scan_data(tmp_path):
     session.close()
 
 
+def test_duplicate_keys_are_reported_without_drilldown(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1, 1], "name": ["a", "b"]},
+        {"id": [1], "name": ["a"]},
+    )
+
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "mismatch"
+    assert report.tables[0].duplicate_keys > 0
+    assert diff.calls == []
+    state.close()
+    session.close()
+
+
 def test_column_map_uses_physical_names_per_side(tmp_path):
     orchestrator, state, session, diff = build(
         tmp_path,

@@ -13,15 +13,14 @@ class GlueIcebergConnector(DuckDBCatalogBase):
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
         connection.execute("LOAD iceberg")
         region = self.config.options.get("region")
-        if region:
-            connection.execute(
-                f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain, "
-                f"REGION '{region}')"
-            )
+        suffix = f", REGION '{region}'" if region else ""
+        connection.execute(
+            f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain{suffix})"
+        )
 
     def attach_sql(self) -> str:
         account = self.config.options.get("account_id", "")
         return (
             f"ATTACH '{account}' AS \"{self.catalog_alias}\" "
-            f"(TYPE iceberg, ENDPOINT_TYPE 'glue', SECRET s3)"
+            f"(TYPE iceberg, ENDPOINT_TYPE 'glue', SECRET s3, READ_ONLY true)"
         )
