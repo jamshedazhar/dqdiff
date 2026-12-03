@@ -1,3 +1,5 @@
+import hashlib
+import json
 from dataclasses import dataclass
 
 from dqdiff.config.models import TableMapping
@@ -18,6 +20,30 @@ def compared_names(table: TableMapping, source_columns: list[LogicalColumn]) -> 
     if table.compare.columns:
         return frozenset(set(table.compare.columns) - excluded - key)
     return frozenset({column.name for column in source_columns} - key - excluded)
+
+
+def schema_hash(
+    table: TableMapping,
+    source_columns: list[LogicalColumn],
+    destination_columns: list[LogicalColumn],
+    hash_version: int,
+) -> str:
+    payload = {
+        "source": [
+            [column.name, column.type_name, column.nullable, column.physical]
+            for column in source_columns
+        ],
+        "destination": [
+            [column.name, column.type_name, column.nullable, column.physical]
+            for column in destination_columns
+        ],
+        "key": list(table.key or ()),
+        "exclude": sorted(table.exclude_columns),
+        "compare": table.compare.model_dump(mode="json"),
+        "hash_version": hash_version,
+    }
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.md5(encoded).hexdigest()
 
 
 @dataclass(frozen=True)

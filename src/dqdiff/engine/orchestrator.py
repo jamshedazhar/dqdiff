@@ -11,7 +11,7 @@ from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.dialects.registry import DialectRegistry
 from dqdiff.engine.compare import DiffEngine, Drilldown
 from dqdiff.engine.fingerprint import FingerprintEngine
-from dqdiff.engine.plan import ComparisonPlan, compared_names
+from dqdiff.engine.plan import ComparisonPlan, compared_names, schema_hash
 from dqdiff.planner.chunks import Chunk, plan_chunks
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
@@ -159,6 +159,16 @@ class Orchestrator:
                     return TableOutcome(table.name, "incompatible")
 
             plan = ComparisonPlan.build(table, source_columns, destination_columns)
+            current_schema_hash = schema_hash(
+                table,
+                source_columns,
+                destination_columns,
+                self.config.runtime.hash_version,
+            )
+            prior_table = self.state.table_info(run_id, table.name)
+            if prior_table and prior_table[1] != current_schema_hash:
+                self.state.invalidate_table(run_id, table.name)
+            self.state.upsert_table(run_id, table.name, table.effective_mode, current_schema_hash)
             source_active = list(plan.source_active)
             destination_active = list(plan.destination_active)
             source_drill = list(plan.source_drill)
@@ -171,7 +181,9 @@ class Orchestrator:
             )
 
             if resume and not self.state.pending_chunks(run_id, table.name):
-                return self._resume_outcome(run_id, table.name)
+                prior_result = self.state.table_result(run_id, table.name)
+                if prior_result is not None:
+                    return self._resume_outcome(run_id, table.name, prior_result)
 
             chunks = plan_chunks(
                 table.source,
@@ -245,6 +257,18 @@ class Orchestrator:
                     outcome.left_only += counts.get("left_only", 0)
                     outcome.right_only += counts.get("right_only", 0)
                     outcome.duplicate_keys += result.duplicate_keys
+            final = self.state.table_result(run_id, table.name)
+            if final is not None:
+                status = "mismatch" if final["mismatch"] else "error" if final["error"] else "clean"
+                outcome = TableOutcome(
+                    table.name,
+                    status,
+                    chunks=final["chunks"],
+                    different=final["different"],
+                    left_only=final["left_only"],
+                    right_only=final["right_only"],
+                    duplicate_keys=final["duplicate_keys"],
+                )
             self.state.set_table_status(run_id, table.name, outcome.status)
             return outcome
         finally:
@@ -253,17 +277,12 @@ class Orchestrator:
             if destination_connector is not None:
                 destination_connector.close()
 
-    def _resume_outcome(self, run_id: str, table_name: str) -> TableOutcome:
-        prior = self.state.table_result(run_id, table_name) or {
-            "chunks": 0,
-            "left_count": 0,
-            "right_count": 0,
-            "different": 0,
-            "left_only": 0,
-            "right_only": 0,
-            "mismatch": 0,
-            "error": 0,
-        }
+    def _resume_outcome(
+        self,
+        run_id: str,
+        table_name: str,
+        prior: dict[str, int],
+    ) -> TableOutcome:
         status = "mismatch" if prior["mismatch"] else "error" if prior["error"] else "clean"
         self.state.set_table_status(run_id, table_name, status)
         return TableOutcome(
@@ -273,11 +292,14 @@ class Orchestrator:
             different=prior["different"],
             left_only=prior["left_only"],
             right_only=prior["right_only"],
+            duplicate_keys=prior["duplicate_keys"],
         )
 
     def _prepare_chunks(self, run_id, table, chunks: list[Chunk], resume: bool) -> set[str]:
         if resume:
-            return set(self.state.pending_chunks(run_id, table.name))
+            pending = set(self.state.pending_chunks(run_id, table.name))
+            if pending:
+                return pending
         for chunk in chunks:
             self.state.set_chunk_status(
                 run_id,
@@ -298,9 +320,11 @@ def _counts(result) -> dict[str, int]:
     return {
         "left_count": result.left_count,
         "right_count": result.right_count,
+        "identical": result.identical,
         "different": result.different,
         "left_only": result.left_only,
         "right_only": result.right_only,
+        "duplicate_keys": result.duplicate_keys,
     }
 
 

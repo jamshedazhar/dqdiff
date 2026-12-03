@@ -47,6 +47,7 @@ class StateStore:
                 run_id VARCHAR NOT NULL,
                 table_name VARCHAR NOT NULL,
                 mode VARCHAR NOT NULL,
+                schema_hash VARCHAR,
                 schema_status VARCHAR NOT NULL DEFAULT 'pending',
                 status VARCHAR NOT NULL DEFAULT 'pending',
                 error VARCHAR,
@@ -62,13 +63,20 @@ class StateStore:
                 status VARCHAR NOT NULL,
                 left_count BIGINT NOT NULL DEFAULT 0,
                 right_count BIGINT NOT NULL DEFAULT 0,
+                identical BIGINT NOT NULL DEFAULT 0,
                 different BIGINT NOT NULL DEFAULT 0,
                 left_only BIGINT NOT NULL DEFAULT 0,
                 right_only BIGINT NOT NULL DEFAULT 0,
+                duplicate_keys BIGINT NOT NULL DEFAULT 0,
                 error VARCHAR,
                 PRIMARY KEY(run_id, table_name, chunk_id)
             );
             """
+        )
+        self._conn.execute("ALTER TABLE table_runs ADD COLUMN IF NOT EXISTS schema_hash VARCHAR")
+        self._conn.execute("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS identical BIGINT DEFAULT 0")
+        self._conn.execute(
+            "ALTER TABLE chunks ADD COLUMN IF NOT EXISTS duplicate_keys BIGINT DEFAULT 0"
         )
 
     def create_run(
@@ -88,10 +96,40 @@ class StateStore:
             [run_id, config_hash, hash_function, hash_version],
         )
 
-    def upsert_table(self, run_id: str, table_name: str, mode: str) -> None:
+    def upsert_table(
+        self,
+        run_id: str,
+        table_name: str,
+        mode: str,
+        schema_hash: str | None = None,
+    ) -> None:
         self._conn.execute(
-            "INSERT OR IGNORE INTO table_runs(run_id, table_name, mode) VALUES (?, ?, ?)",
-            [run_id, table_name, mode],
+            "INSERT OR IGNORE INTO table_runs(run_id, table_name, mode, schema_hash) "
+            "VALUES (?, ?, ?, ?)",
+            [run_id, table_name, mode, schema_hash],
+        )
+        self._conn.execute(
+            "UPDATE table_runs SET mode = ?, schema_hash = coalesce(?, schema_hash) "
+            "WHERE run_id = ? AND table_name = ?",
+            [mode, schema_hash, run_id, table_name],
+        )
+
+    def table_info(self, run_id: str, table_name: str) -> tuple[str, str | None] | None:
+        row = self._conn.execute(
+            "SELECT status, schema_hash FROM table_runs WHERE run_id = ? AND table_name = ?",
+            [run_id, table_name],
+        ).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def invalidate_table(self, run_id: str, table_name: str) -> None:
+        self._conn.execute(
+            "DELETE FROM chunks WHERE run_id = ? AND table_name = ?",
+            [run_id, table_name],
+        )
+        self._conn.execute(
+            "UPDATE table_runs SET status = 'pending', error = NULL "
+            "WHERE run_id = ? AND table_name = ?",
+            [run_id, table_name],
         )
 
     def set_table_status(
@@ -122,7 +160,7 @@ class StateStore:
         self._conn.execute(
             """
             INSERT OR REPLACE INTO chunks
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 run_id,
@@ -133,9 +171,11 @@ class StateStore:
                 status,
                 counts.get("left_count", 0),
                 counts.get("right_count", 0),
+                counts.get("identical", 0),
                 counts.get("different", 0),
                 counts.get("left_only", 0),
                 counts.get("right_only", 0),
+                counts.get("duplicate_keys", 0),
                 error,
             ],
         )
@@ -154,9 +194,11 @@ class StateStore:
                 count(*),
                 coalesce(sum(left_count), 0),
                 coalesce(sum(right_count), 0),
+                coalesce(sum(identical), 0),
                 coalesce(sum(different), 0),
                 coalesce(sum(left_only), 0),
                 coalesce(sum(right_only), 0),
+                coalesce(sum(duplicate_keys), 0),
                 max(CASE WHEN status = 'mismatch' THEN 1 ELSE 0 END),
                 max(CASE WHEN status = 'error_budget' THEN 1 ELSE 0 END)
             FROM chunks
@@ -170,11 +212,13 @@ class StateStore:
             "chunks": int(row[0]),
             "left_count": int(row[1]),
             "right_count": int(row[2]),
-            "different": int(row[3]),
-            "left_only": int(row[4]),
-            "right_only": int(row[5]),
-            "mismatch": int(row[6]),
-            "error": int(row[7]),
+            "identical": int(row[3]),
+            "different": int(row[4]),
+            "left_only": int(row[5]),
+            "right_only": int(row[6]),
+            "duplicate_keys": int(row[7]),
+            "mismatch": int(row[8]),
+            "error": int(row[9]),
         }
 
     def pending_chunks(self, run_id: str, table_name: str) -> list[str]:
