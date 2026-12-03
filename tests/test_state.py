@@ -16,6 +16,16 @@ def test_resume_skips_finished_chunks(tmp_path):
     assert store.pending_chunks("r1", "sales.orders") == ["c2"]
 
 
+def test_fresh_run_clears_previous_chunks(tmp_path):
+    store = new_store(tmp_path)
+    store.set_chunk_status("r1", "sales.orders", "c1", "mismatch")
+
+    store.create_run("r1", "new-hash", "md5", 1)
+
+    assert store.pending_chunks("r1", "sales.orders") == []
+    assert store.run_info("r1")[0] == "new-hash"
+
+
 def test_reopen_preserves_state(tmp_path):
     path = tmp_path / "state.duckdb"
     store = StateStore(path)

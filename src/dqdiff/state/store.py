@@ -78,6 +78,8 @@ class StateStore:
         hash_function: str,
         hash_version: int,
     ) -> None:
+        self._conn.execute("DELETE FROM chunks WHERE run_id = ?", [run_id])
+        self._conn.execute("DELETE FROM table_runs WHERE run_id = ?", [run_id])
         self._conn.execute(
             """
             INSERT OR REPLACE INTO runs
