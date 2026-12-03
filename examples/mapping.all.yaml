@@ -1,0 +1,57 @@
+connections:
+  aws_hive:
+    type: glue_hive
+    options: {region: us-east-1, alias: aws_hive}
+  aws_iceberg:
+    type: glue_iceberg
+    options: {region: us-east-1, account_id: "123456789012", alias: aws_iceberg}
+  maxcompute:
+    type: maxcompute
+    options: {project: sales, endpoint: https://service.cn-hangzhou.maxcompute.aliyun.com/api}
+  dlf_paimon:
+    type: dlf_paimon
+    options:
+      region: cn-hangzhou
+      catalog: sales_lake
+      endpoint: cn-hangzhou-vpc.dlf.aliyuncs.com
+      database: sales
+      query_engine: datafusion
+  sqlserver:
+    type: mssql
+    options: {server: sql.example.com, database: sales, alias: sqlserver}
+  oracle:
+    type: oracle
+    options: {dsn: db.example.com:1521/SALES, schema: SALES}
+  postgres:
+    type: postgres
+    options: {host: pg.example.com, database: sales, schema: public, alias: postgres}
+  mysql:
+    type: mysql
+    options: {host: mysql.example.com, database: sales, alias: mysql}
+
+runtime:
+  temp_dir: .dqdiff-tmp
+  max_rows_per_chunk: 2000000
+  hash_function: md5
+
+tables:
+  - name: hive_to_maxcompute.orders
+    source: {connection: aws_hive, database: sales, table: orders, where: "dt = '2026-12-01'"}
+    destination: {connection: maxcompute, table: orders, where: "dt = '2026-12-01'"}
+    key: order_id
+    chunk_by: dt
+  - name: iceberg_to_paimon.orders
+    source: {connection: aws_iceberg, database: sales, table: orders}
+    destination: {connection: dlf_paimon, table: orders}
+    key: order_id
+    column_map: {order_id: order_id, customer_id: customer_id}
+    exclude_columns: [ingest_ts]
+  - name: sqlserver_to_oracle.customers
+    source: {connection: sqlserver, database: dbo, table: customers}
+    destination: {connection: oracle, table: CUSTOMERS}
+    key: customer_id
+  - name: postgres_to_mysql.events
+    source: {connection: postgres, table: events}
+    destination: {connection: mysql, table: events}
+    mode: keyless
+    exclude_columns: [ingest_ts]

@@ -14,6 +14,7 @@ def quote(identifier: str) -> str:
 
 class DuckDBCatalogBase(Connector):
     dialect_name = "duckdb"
+    default_alias: str | None = None
 
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         self.config = connection
@@ -26,12 +27,18 @@ class DuckDBCatalogBase(Connector):
             raise RuntimeError("connector is not connected")
         return self._connection
 
+    @property
+    def catalog_alias(self) -> str | None:
+        return self.config.options.get("alias", self.default_alias)
+
     def connect(self) -> None:
         self._connection = duckdb.connect()
         self._prepare(self.connection)
         attach = self.attach_sql()
         if attach:
             self.connection.execute(attach)
+            if self.catalog_alias:
+                self.connection.execute(f'USE "{self.catalog_alias}"')
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
         pass

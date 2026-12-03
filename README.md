@@ -1,5 +1,78 @@
 # dqdiff
 
-Laptop-scale schema and data parity across AWS Glue, DLF Paimon, MaxCompute, and relational databases.
+Laptop-scale schema and data parity across AWS Glue (Hive/Iceberg), Alibaba DLF Paimon, MaxCompute, SQL Server, Oracle, Postgres, and MySQL.
 
-Status: core implementation. See `docs/adr`, `docs/rfc`, and `docs/superpowers` for the design and plan.
+`dqdiff` fingerprints rows at the source with a canonical `(key, row_hash)` contract, compares those fingerprints in DuckDB, and uses `duck_diff` only for the small set of keys that differ. Keyless tables compare the multiset of row hashes.
+
+## Install
+
+```bash
+uv sync
+# or
+pip install "dqdiff[all]"
+```
+
+The core package has no cloud SDK dependency. Install only the extras you need; `dqdiff connectors list` shows what is missing:
+
+```bash
+pip install "dqdiff[glue]"        # Glue Hive
+pip install "dqdiff[iceberg]"     # Glue Iceberg
+pip install "dqdiff[maxcompute]"  # PyODPS
+pip install "dqdiff[paimon]"      # PyPaimon + DLF Next SDK
+pip install "dqdiff[oracle]"      # python-oracledb
+```
+
+## Quickstart
+
+```yaml
+connections:
+  aws:
+    type: glue_iceberg
+    options: {region: us-east-1, account_id: "123456789012", alias: aws}
+  dlf:
+    type: dlf_paimon
+    options: {region: cn-hangzhou, catalog: sales_lake, endpoint: cn-hangzhou-vpc.dlf.aliyuncs.com}
+
+tables:
+  - name: orders
+    source: {connection: aws, database: sales, table: orders, where: "dt = '2026-12-01'"}
+    destination: {connection: dlf, database: sales, table: orders, where: "dt = '2026-12-01'"}
+    key: order_id
+    chunk_by: dt
+```
+
+```bash
+dqdiff dry-run --mapping mapping.yaml
+dqdiff run --mapping mapping.yaml --state .dqdiff-state.duckdb
+dqdiff cleanup --state .dqdiff-state.duckdb --run-id <id> --temp-dir .dqdiff-tmp
+```
+
+Exit codes: `0` clean, `1` mismatch, `2` error.
+
+## Guarantees and limits
+
+- Staging uses DuckDB encrypted Parquet under `runtime.temp_dir`; DuckDB spill is encrypted. The per-run key is discarded, and staging is deleted per chunk and at run end. Only aggregate summaries remain in the state store.
+- DuckDB memory defaults to 40% of RAM (hard cap 50%) with a 70% RSS watchdog. A chunk that exceeds the budget fails rather than silently swapping or OOMing.
+- Runs compare current data, not a point-in-time snapshot. Resume reuses completed chunks when the config hash is unchanged; data that changed during the run is not detected.
+- Glue Hive/Iceberg fingerprints are computed by DuckDB while scanning S3. For very large tables, use `where` and `chunk_by` to bound egress.
+- Keyless mode reports missing/extra row hashes and counts; it cannot attribute changes to columns or print keys.
+- Complex types (arrays, maps, structs) are rejected in v1. Oracle empty strings are NULL; SQL Server `ROW_VERSION` is treated as `BIGINT`.
+
+## Documentation
+
+- Design spec: `docs/superpowers/specs/2026-12-03-cross-source-duckdb-diff-design.md`
+- Implementation plan: `docs/superpowers/plans/2026-12-03-cross-source-diff-orchestrator-plan.md`
+- ADR: `docs/adr/0001-dqdiff-cross-source-parity.md`
+- Hash contract: `docs/rfc/0001-dqdiff.md`
+- Connector matrix: `docs/connectors.md`
+- Scale validation: `docs/scale.md`
+
+## Development
+
+```bash
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+```
+
+Live tests are opt-in with `@pytest.mark.live`; scale tests are opt-in with `@pytest.mark.scale`.

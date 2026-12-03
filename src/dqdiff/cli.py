@@ -1,12 +1,15 @@
+import importlib.util
 import shutil
 import uuid
 from pathlib import Path
 from typing import Annotated
 
+import duckdb
 import typer
 
 from dqdiff import __version__
 from dqdiff.config.loader import load_mapping
+from dqdiff.connectors.catalog import connector_rows
 from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.dialects.registry import DialectRegistry
 from dqdiff.engine.compare import DuckDiffEngine
@@ -16,6 +19,8 @@ from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.state.store import StateStore
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+connectors_app = typer.Typer(no_args_is_help=True)
+app.add_typer(connectors_app, name="connectors")
 
 
 def _show_version(value: bool) -> None:
@@ -45,6 +50,30 @@ def _exit_code(report: RunReport) -> int:
     if report.status == "mismatch":
         return 1
     return 2
+
+
+def _installed_extensions() -> set[str]:
+    connection = duckdb.connect()
+    try:
+        rows = connection.execute(
+            "SELECT extension_name FROM duckdb_extensions() WHERE installed"
+        ).fetchall()
+        return {row[0] for row in rows}
+    finally:
+        connection.close()
+
+
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+@connectors_app.command("list")
+def connectors_list() -> None:
+    for name, dialect, status, hint in connector_rows(_installed_extensions(), _has_module):
+        typer.echo(f"{name}\t{dialect}\t{status}\t{hint}".rstrip())
 
 
 @app.command("dry-run")

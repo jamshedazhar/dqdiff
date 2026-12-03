@@ -5,6 +5,8 @@ from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
 
 
 class GlueHiveConnector(DuckDBCatalogBase):
+    default_alias = "glue"
+
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
 
@@ -21,5 +23,4 @@ class GlueHiveConnector(DuckDBCatalogBase):
             )
 
     def attach_sql(self) -> str:
-        alias = self.config.options.get("alias", "glue")
-        return f"ATTACH ':' AS \"{alias}\" (TYPE glue, READ_ONLY true)"
+        return f"ATTACH ':' AS \"{self.catalog_alias}\" (TYPE glue, READ_ONLY true)"
