@@ -16,6 +16,8 @@ class ConnectorSpec:
         return "ready" if module_ready and extension_ready else "not installed"
 
     def hint(self) -> str:
+        if self.extensions and not self.extra:
+            return "INSTALL " + ", ".join(self.extensions) + ";"
         return f'pip install "dqdiff[{self.extra}]"'
 
 
