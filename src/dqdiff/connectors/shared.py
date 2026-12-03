@@ -11,8 +11,10 @@ def sql_value(value: object) -> str:
         return "1" if value else "0"
     if isinstance(value, (int, float)):
         return str(value)
-    if isinstance(value, (dt.date, dt.time, dt.datetime)):
+    if isinstance(value, dt.datetime):
         return "'" + value.isoformat(sep=" ") + "'"
+    if isinstance(value, (dt.date, dt.time)):
+        return "'" + value.isoformat() + "'"
     return "'" + str(value).replace("'", "''") + "'"
 
 

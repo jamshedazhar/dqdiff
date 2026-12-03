@@ -47,6 +47,7 @@ class FakeConnector(Connector):
 
     def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
         connection = duckdb.connect()
+        connection.execute("SET TimeZone='UTC'")
         for name, table in self.tables.items():
             connection.register(name, table)
         return connection.sql(sql).to_arrow_table().to_reader()
@@ -59,6 +60,7 @@ class FakeConnector(Connector):
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
         connection = duckdb.connect()
+        connection.execute("SET TimeZone='UTC'")
         connection.register("data", self._table(ref))
         connection.register("keys", keys)
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"

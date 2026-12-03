@@ -99,7 +99,7 @@ class RuntimeConfig(BaseModel):
     max_temp_bytes: str = "50GB"
     retention: Literal["ephemeral"] = "ephemeral"
     hash_function: Literal["md5", "sha256"] = "md5"
-    hash_version: int = 1
+    hash_version: int = 2
     segment_prepass: bool = True
 
 

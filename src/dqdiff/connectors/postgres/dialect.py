@@ -12,12 +12,23 @@ class PostgresDialect(DuckDBDialect):
             return f"encode(sha256(convert_to({expr}, 'UTF8')), 'hex')"
         raise ValueError(f"unsupported hash algorithm: {algorithm}")
 
+    def _float_text(self, expr: str) -> str:
+        value = f"CAST({expr} AS DOUBLE PRECISION)"
+        return (
+            f"CASE WHEN {value} = 0 THEN '0' "
+            f"WHEN {value}::text = 'NaN' THEN 'nan' "
+            f"WHEN {value}::text = 'Infinity' THEN 'inf' "
+            f"WHEN {value}::text = '-Infinity' THEN '-inf' "
+            f"ELSE regexp_replace(trim(to_char({value}, '0.00000000000000EEEE')), "
+            f"'e\\+?(-?)0*([0-9]+)', 'e\\1\\2') END"
+        )
+
     def _value(self, expr: str, column: ColumnInfo) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS NUMERIC(38, {_decimal_scale(column)})) AS TEXT)"
         if tag == "f64":
-            return f"CASE WHEN {expr} = 0 THEN '0' ELSE CAST({expr} AS TEXT) END"
+            return self._float_text(expr)
         if tag == "date":
             return f"to_char({expr}, 'YYYY-MM-DD')"
         if tag == "ts":

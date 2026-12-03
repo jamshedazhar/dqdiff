@@ -26,6 +26,15 @@ class MSSQLDialect(DuckDBDialect):
         values = f", '{separator}', ".join(parts)
         return f"CONCAT({values})"
 
+    def _float_text(self, expr: str) -> str:
+        value = f"CAST({expr} AS FLOAT)"
+        return (
+            f"CASE WHEN {value} = 0 THEN '0' "
+            f"WHEN {value} <> {value} THEN 'nan' "
+            f"ELSE REPLACE(LOWER(FORMAT({value}, '0.00000000000000e+0', 'en-US')), "
+            f"'e+', 'e') END"
+        )
+
     def _value(self, expr: str, column: ColumnInfo) -> str:
         tag = _type_tag(column)
         if tag == "i64":
@@ -33,10 +42,7 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "dec":
             return f"CONVERT(VARCHAR(50), CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})))"
         if tag == "f64":
-            return (
-                f"CASE WHEN {expr} = 0 THEN '0' "
-                f"ELSE CONVERT(VARCHAR(50), CAST({expr} AS FLOAT), 3) END"
-            )
+            return self._float_text(expr)
         if tag == "date":
             return f"CONVERT(VARCHAR(10), {expr}, 23)"
         if tag == "ts":
@@ -44,7 +50,7 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":
-            return f"LOWER(CONVERT(VARCHAR(MAX), {expr}, 2))"
+            return f"UPPER(CONVERT(VARCHAR(MAX), {expr}, 2))"
         return f"CONVERT(VARCHAR(MAX), {expr}) COLLATE {UTF8}"
 
     def key_expr(self, columns: Sequence[ColumnInfo]) -> str:

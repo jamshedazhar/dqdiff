@@ -20,16 +20,39 @@ class MaxComputeDialect(DuckDBDialect):
     def concat(self, parts: Sequence[str], separator: str) -> str:
         return f"concat({f', {separator!r}, '.join(parts)})"
 
+    def _float_text(self, expr: str) -> str:
+        absolute = f"ABS({expr})"
+        exponent = f"FLOOR(LOG10({absolute}))"
+        mantissa = f"({absolute} / POW(10.0, {exponent}))"
+        adjusted_exp = (
+            f"(CASE WHEN {mantissa} < 1 THEN {exponent} - 1 "
+            f"WHEN {mantissa} >= 10 THEN {exponent} + 1 ELSE {exponent} END)"
+        )
+        adjusted = (
+            f"(CASE WHEN {mantissa} < 1 THEN {mantissa} * 10 "
+            f"WHEN {mantissa} >= 10 THEN {mantissa} / 10 ELSE {mantissa} END)"
+        )
+        rounded = f"ROUND({adjusted}, 14)"
+        final_mantissa = f"(CASE WHEN {rounded} >= 10 THEN {rounded} / 10 ELSE {rounded} END)"
+        final_exponent = (
+            f"(CASE WHEN {rounded} >= 10 THEN {adjusted_exp} + 1 ELSE {adjusted_exp} END)"
+        )
+        return (
+            f"CASE WHEN {expr} = 0 THEN '0' WHEN ISNAN({expr}) THEN 'nan' "
+            f"ELSE CONCAT(CASE WHEN {expr} < 0 THEN '-' ELSE '' END, "
+            f"FORMAT_NUMBER({final_mantissa}, 14), 'e', TO_CHAR({final_exponent})) END"
+        )
+
     def _value(self, expr: str, column: ColumnInfo) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS STRING)"
         if tag == "f64":
-            return f"CASE WHEN {expr} = 0 THEN '0' ELSE CAST(CAST({expr} AS DOUBLE) AS STRING) END"
+            return self._float_text(expr)
         if tag == "date":
             return f"DATE_FORMAT({expr}, 'yyyy-MM-dd')"
         if tag == "ts":
-            return f"DATE_FORMAT(DATEADD({expr}, -8, 'hh'), 'yyyy-MM-dd HH:mm:ss.SSSSSS')"
+            return f"TO_CHAR({expr}, '%Y-%m-%d %H:%M:%E6S', 'UTC')"
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":

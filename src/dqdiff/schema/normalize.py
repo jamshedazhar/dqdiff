@@ -39,6 +39,8 @@ ALIASES = {
     "VARBINARY": "BLOB",
     "BYTEA": "BLOB",
     "IMAGE": "BLOB",
+    "LARGE_STRING": "VARCHAR",
+    "LARGE_BINARY": "BLOB",
     "MEDIUMINT": "INTEGER",
     "YEAR": "INTEGER",
     "FLOAT4": "FLOAT",
@@ -73,7 +75,30 @@ def normalize_type(type_name: str) -> str:
         return re.sub(r"\s+", "", normalized)
     if normalized.startswith("TIMESTAMP"):
         return "TIMESTAMP"
+    if normalized.startswith(("CHAR(", "CHARACTER(", "CHARACTER ", "NCHAR(")):
+        return "VARCHAR"
+    if normalized.startswith(("VARCHAR(", "NVARCHAR(", "STRING(")):
+        return "VARCHAR"
+    if normalized.startswith(("BINARY(", "VARBINARY(")):
+        return "BLOB"
     return ALIASES.get(normalized, normalized)
+
+
+DECIMAL_RE = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
+
+
+def decimal_scale(type_name: str) -> int | None:
+    match = DECIMAL_RE.search(type_name.upper())
+    return int(match.group(2)) if match else None
+
+
+def aligned_decimal_types(left: str, right: str) -> tuple[str, str] | None:
+    left_scale = decimal_scale(left)
+    right_scale = decimal_scale(right)
+    if left_scale is None or right_scale is None:
+        return None
+    canonical = f"DECIMAL(38,{max(left_scale, right_scale)})"
+    return canonical, canonical
 
 
 def physical_name(columns: Sequence[ColumnInfo | LogicalColumn] | None, name: str) -> str:

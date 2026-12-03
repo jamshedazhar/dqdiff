@@ -18,9 +18,9 @@ def test_dialect_uses_maxcompute_sql():
     )
 
     assert "MD5(" in sql
-    assert "DATE_FORMAT(" in sql
-    assert "DATEADD(" in sql
-    assert "-8, 'hh'" in sql
+    assert "TO_CHAR(" in sql
+    assert "%E6S" in sql
+    assert "'UTC'" in sql
     assert "`id`" in sql
 
 

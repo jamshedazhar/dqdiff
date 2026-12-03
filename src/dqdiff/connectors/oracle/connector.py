@@ -96,6 +96,8 @@ class OracleConnector(Connector):
         )
         cursor = self._client.cursor()
         try:
+            cursor.execute("ALTER SESSION SET TIME_ZONE = 'UTC'")
+            cursor.execute("ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'")
             cursor.execute("SET TRANSACTION READ ONLY")
         finally:
             cursor.close()

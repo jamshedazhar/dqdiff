@@ -1,5 +1,5 @@
 {
-  "hash_version": 1,
+  "hash_version": 2,
   "cases": [
     {
       "name": "null_vs_empty",
@@ -46,13 +46,13 @@
         }
       ],
       "left": {
-        "v": "??-??"
+        "v": "h?llo-??-?"
       },
       "right": {
-        "v": "??-??"
+        "v": "h?llo-??-?"
       },
-      "left_hash": "4caa65c47db5b23cfa2aec07d0f70f71",
-      "right_hash": "4caa65c47db5b23cfa2aec07d0f70f71",
+      "left_hash": "728a7220e32d11c09b4e82ca6257a83e",
+      "right_hash": "728a7220e32d11c09b4e82ca6257a83e",
       "equal": true
     },
     {
@@ -474,6 +474,96 @@
       "left_hash": "2f91d7cbba10311bb1d3841bbb97797c",
       "right_hash": "2f91d7cbba10311bb1d3841bbb97797c",
       "equal": true
+    },
+    {
+      "name": "float_tenth",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": 0.1
+      },
+      "right": {
+        "v": 0.1
+      },
+      "equal": true,
+      "left_hash": "35d448b3953b163d6c56b72a594877f1",
+      "right_hash": "35d448b3953b163d6c56b72a594877f1"
+    },
+    {
+      "name": "float_large",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": 1e+20
+      },
+      "right": {
+        "v": 1e+20
+      },
+      "equal": true,
+      "left_hash": "dfb5263a664c30a264f15256a18ddd90",
+      "right_hash": "dfb5263a664c30a264f15256a18ddd90"
+    },
+    {
+      "name": "float_small",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": 1e-15
+      },
+      "right": {
+        "v": 1e-15
+      },
+      "equal": true,
+      "left_hash": "14bc03a9d74679e448171f0aa7dc9f5a",
+      "right_hash": "14bc03a9d74679e448171f0aa7dc9f5a"
+    },
+    {
+      "name": "float_inexact",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": 1.2345678901234567
+      },
+      "right": {
+        "v": 1.2345678901234567
+      },
+      "equal": true,
+      "left_hash": "ba247008a5819ad4e5ea476e7aeaacda",
+      "right_hash": "ba247008a5819ad4e5ea476e7aeaacda"
+    },
+    {
+      "name": "float_changed",
+      "columns": [
+        {
+          "name": "v",
+          "type": "DOUBLE"
+        }
+      ],
+      "left": {
+        "v": 0.1
+      },
+      "right": {
+        "v": 0.10000000001
+      },
+      "equal": false,
+      "left_hash": "35d448b3953b163d6c56b72a594877f1",
+      "right_hash": "1848d16bc2498e70342947059436fcb8"
     }
   ]
 }

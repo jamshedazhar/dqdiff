@@ -35,9 +35,9 @@ def _type_tag(column: ColumnInfo) -> str:
         return "ts"
     if type_name.startswith("BOOL"):
         return "bool"
-    if type_name.startswith(("BLOB", "BINARY", "VARBINARY")):
+    if type_name.startswith(("BLOB", "BINARY", "VARBINARY", "LARGE_BINARY")):
         return "bin"
-    if type_name.startswith(("VARCHAR", "CHAR", "TEXT", "STRING")):
+    if type_name.startswith(("VARCHAR", "CHAR", "TEXT", "STRING", "LARGE_STRING")):
         return "str"
     raise UnsupportedTypeError(f"unsupported DuckDB type: {column.type_name}")
 
@@ -63,6 +63,16 @@ class DuckDBDialect(Dialect):
     def concat(self, parts: Sequence[str], separator: str) -> str:
         return f"concat_ws('{separator}', {', '.join(parts)})"
 
+    def _float_text(self, expr: str) -> str:
+        value = f"CAST({expr} AS DOUBLE)"
+        return (
+            f"CASE WHEN {value} = 0 THEN '0' "
+            f"WHEN isnan({value}) THEN 'nan' "
+            f"WHEN isinf({value}) THEN CASE WHEN {value} < 0 THEN '-inf' ELSE 'inf' END "
+            f"ELSE regexp_replace(printf('%.14e', {value}), "
+            f"'e\\+?(-?)0*([0-9]+)', 'e\\1\\2') END"
+        )
+
     def _value(self, expr: str, column: ColumnInfo) -> str:
         tag = _type_tag(column)
         if tag == "i64":
@@ -70,8 +80,7 @@ class DuckDBDialect(Dialect):
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS VARCHAR)"
         if tag == "f64":
-            normalized = f"CASE WHEN {expr} = 0 THEN 0.0 ELSE CAST({expr} AS DOUBLE) END"
-            return f"printf('%.17g', {normalized})"
+            return self._float_text(expr)
         if tag == "date":
             return f"strftime({expr}, '%Y-%m-%d')"
         if tag == "ts":

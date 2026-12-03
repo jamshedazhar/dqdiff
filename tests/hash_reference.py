@@ -1,5 +1,6 @@
 import datetime as dt
 import hashlib
+import math
 import re
 from decimal import Decimal
 
@@ -51,7 +52,16 @@ def canonical_value(type_name: str, value: object) -> str:
         return f"V|{tag}|{Decimal(str(value)).quantize(quantum)}"
     if tag == "f64":
         number = float(value)
-        return f"V|{tag}|{format(0.0 if number == 0 else number, '.17g')}"
+        if number == 0:
+            text = "0"
+        elif math.isnan(number):
+            text = "nan"
+        elif math.isinf(number):
+            text = "-inf" if number < 0 else "inf"
+        else:
+            mantissa, exponent = format(number, ".14e").split("e")
+            text = f"{mantissa}e{int(exponent)}"
+        return f"V|{tag}|{text}"
     if tag == "date":
         if isinstance(value, str):
             value = dt.date.fromisoformat(value)

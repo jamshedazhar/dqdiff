@@ -1,10 +1,10 @@
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from dqdiff.config.models import TableMapping
 from dqdiff.errors import MappingValidationError
-from dqdiff.schema.normalize import LogicalColumn
+from dqdiff.schema.normalize import LogicalColumn, aligned_decimal_types
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,22 @@ def schema_hash(
     return hashlib.md5(encoded).hexdigest()
 
 
+def _aligned_column(
+    name: str,
+    source: LogicalColumn,
+    destination: LogicalColumn,
+) -> ColumnPlan:
+    aligned = aligned_decimal_types(source.type_name, destination.type_name)
+    if aligned is None:
+        return ColumnPlan(name, source, destination)
+    source_type, destination_type = aligned
+    return ColumnPlan(
+        name,
+        replace(source, type_name=source_type),
+        replace(destination, type_name=destination_type),
+    )
+
+
 @dataclass(frozen=True)
 class ComparisonPlan:
     key: tuple[str, ...]
@@ -84,7 +100,7 @@ class ComparisonPlan:
 
         names = tuple(sorted(active))
         columns = tuple(
-            ColumnPlan(name, source_by_name[name], destination_by_name[name]) for name in names
+            _aligned_column(name, source_by_name[name], destination_by_name[name]) for name in names
         )
         source_active = tuple(column.source for column in columns)
         destination_active = tuple(column.destination for column in columns)
