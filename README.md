@@ -44,10 +44,24 @@ tables:
 ```bash
 dqdiff dry-run --mapping mapping.yaml
 dqdiff run --mapping mapping.yaml --state .dqdiff-state.duckdb
+dqdiff run --mapping mapping.yaml --state .dqdiff-state.duckdb --report report.json
 dqdiff cleanup --state .dqdiff-state.duckdb --run-id <id> --temp-dir .dqdiff-tmp
 ```
 
-Exit codes: `0` clean, `1` mismatch, `2` error.
+Requires Python 3.12+. Exit codes: `0` clean, `1` mismatch, `2` runtime error, `3` invalid mapping, configuration, or usage error.
+
+`dqdiff run --resume` requires the original `--run-id`. The resume path checks the mapping hash and per-table schema hash; changed tables are re-run from scratch.
+
+### `duck_diff`
+
+Mismatch drill-down uses the `duck_diff` DuckDB community extension. Install it once in the DuckDB extension directory:
+
+```sql
+INSTALL duck_diff FROM community;
+LOAD duck_diff;
+```
+
+`dqdiff` loads the extension at run time and fails with an actionable error if it is missing. Clean chunks never call `duck_diff`; tiered mode stages only `(key, row_hash)` first.
 
 ## Guarantees and limits
 

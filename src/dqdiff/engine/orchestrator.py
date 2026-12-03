@@ -1,7 +1,9 @@
 import hashlib
 import json
 import secrets as pysecrets
+import time
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 
 import psutil
 
@@ -32,10 +34,14 @@ class TableOutcome:
     name: str
     status: str
     chunks: int = 0
+    identical: int = 0
     different: int = 0
     left_only: int = 0
     right_only: int = 0
     duplicate_keys: int = 0
+    rows_scanned: int = 0
+    schema_status: str = "compatible"
+    elapsed_ms: int = 0
     error: str | None = None
 
 
@@ -44,6 +50,12 @@ class RunReport:
     run_id: str
     status: str
     tables: list[TableOutcome] = field(default_factory=list)
+    hash_function: str = "md5"
+    hash_version: int = 2
+    started_at: str = ""
+    finished_at: str = ""
+    duration_ms: int = 0
+    staged_bytes: int = 0
 
 
 class Orchestrator:
@@ -77,6 +89,8 @@ class Orchestrator:
 
     def run(self, run_id: str, resume: bool = False) -> RunReport:
         run_id = safe_run_id(run_id)
+        started = time.perf_counter()
+        started_at = datetime.now(UTC).isoformat()
         sweep_staging(self.config.runtime.temp_dir, keep_run_id=run_id)
         config_hash = self._config_hash()
         if not resume:
@@ -125,13 +139,24 @@ class Orchestrator:
                         outcomes.append(TableOutcome(table.name, status, error=message))
                 status = _run_status(outcomes)
                 self.state.finish_run(run_id, status)
-                return RunReport(run_id, status, outcomes)
+                return RunReport(
+                    run_id,
+                    status,
+                    outcomes,
+                    hash_function=self.config.runtime.hash_function,
+                    hash_version=self.config.runtime.hash_version,
+                    started_at=started_at,
+                    finished_at=datetime.now(UTC).isoformat(),
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    staged_bytes=staging.total_bytes_written,
+                )
             finally:
                 self._close_connectors()
         finally:
             staging.cleanup()
 
     def _run_table(self, table, run_id, staging, guard, resume):
+        table_started = time.perf_counter()
         self.state.upsert_table(run_id, table.name, table.effective_mode)
         source_config = self.config.connections[table.source.connection]
         destination_config = self.config.connections[table.destination.connection]
@@ -150,16 +175,34 @@ class Orchestrator:
         self.state.set_table_status(run_id, table.name, "schema_checked")
         if table.effective_mode == "schema_only":
             self.state.set_table_status(run_id, table.name, "schema_only")
-            return TableOutcome(table.name, "schema_only")
+            return TableOutcome(
+                table.name,
+                "schema_only",
+                schema_status="schema_only",
+                elapsed_ms=int((time.perf_counter() - table_started) * 1000),
+            )
 
         key = list(table.key or ())
         compared = set(compared_names(table, source_columns))
-        if not schema.is_compatible(compared, set(key)):
+        compatible = schema.is_compatible(compared, set(key))
+        schema_status = (
+            "compatible"
+            if compatible
+            else "warning"
+            if table.compare.allow_schema_mismatch
+            else "incompatible"
+        )
+        if not compatible:
             if table.compare.allow_schema_mismatch:
                 self.state.set_table_status(run_id, table.name, "schema_warning")
             else:
                 self.state.set_table_status(run_id, table.name, "incompatible")
-                return TableOutcome(table.name, "incompatible")
+                return TableOutcome(
+                    table.name,
+                    "incompatible",
+                    schema_status=schema_status,
+                    elapsed_ms=int((time.perf_counter() - table_started) * 1000),
+                )
 
         plan = ComparisonPlan.build(table, source_columns, destination_columns)
         current_schema_hash = schema_hash(
@@ -287,11 +330,15 @@ class Orchestrator:
                 table.name,
                 status,
                 chunks=final["chunks"],
+                identical=final["identical"],
                 different=final["different"],
                 left_only=final["left_only"],
                 right_only=final["right_only"],
                 duplicate_keys=final["duplicate_keys"],
+                rows_scanned=final["left_count"] + final["right_count"],
+                schema_status=schema_status,
             )
+        outcome.elapsed_ms = int((time.perf_counter() - table_started) * 1000)
         self.state.set_table_status(run_id, table.name, outcome.status)
         return outcome
 
@@ -333,10 +380,12 @@ class Orchestrator:
             table_name,
             status,
             chunks=prior["chunks"],
+            identical=prior["identical"],
             different=prior["different"],
             left_only=prior["left_only"],
             right_only=prior["right_only"],
             duplicate_keys=prior["duplicate_keys"],
+            rows_scanned=prior["left_count"] + prior["right_count"],
         )
 
     def _prepare_chunks(self, run_id, table, chunks: list[Chunk], resume: bool) -> set[str]:

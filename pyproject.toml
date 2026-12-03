@@ -2,7 +2,17 @@
 name = "dqdiff"
 version = "0.1.0"
 description = "Laptop-scale cross-source schema and data parity"
+readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
+keywords = ["duckdb", "data-quality", "diff", "glue", "paimon", "maxcompute"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Database",
+]
 dependencies = [
   "duckdb>=2.0,<2.1",
   "pyarrow>=17",
@@ -60,7 +70,7 @@ postgres = "dqdiff.connectors.postgres.dialect:PostgresDialect"
 mysql = "dqdiff.connectors.mysql.dialect:MySQLDialect"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

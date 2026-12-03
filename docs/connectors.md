@@ -49,12 +49,15 @@ pip install "dqdiff[all]"
 
 ## Rules
 
-- `execute_arrow(sql)` executes SQL in the connector's declared dialect.
-- `scan_by_keys` accepts raw key columns, not the canonical `__key`.
-- A missing SDK raises `ConnectorNotInstalledError` with `pip install "dqdiff[<extra>]"`.
+- `execute_arrow(sql)` returns an incremental Arrow `RecordBatchReader`; it must not call `read_all()` on the whole result.
+- `scan_by_keys` accepts raw key columns, not the canonical `__key`. Large key sets are batched at `key_batch_size` (default `1000`) rather than one unbounded `IN` list.
+- A missing SDK or DuckDB extension raises `ConnectorNotInstalledError` with the exact `INSTALL`/`pip install "dqdiff[<extra>]"` hint.
 - No connector may modify `engine/`, `queries/`, `planner/`, or `state/`.
-- `ROW_VERSION`/SQL Server `TIMESTAMP` is cast to `BIGINT`. Oracle empty strings are NULL.
-- Hash output is lowercase hex and follows the RFC-0001 envelope.
+- `ROW_VERSION`/SQL Server `TIMESTAMP` is cast to `BIGINT`; `DATETIME2` is a datetime and is not affected. Oracle `NUMBER(p,0)` above 18 digits maps to `DECIMAL(p,0)`, not `BIGINT`, and LOB objects are fetched as bytes/strings.
+- Oracle identifiers are uppercase by default (`sales.orders` resolves as `SALES`.`ORDERS`); column aliases stay lowercase so mixed-engine mappings match.
+- TLS defaults: SQL Server uses `Encrypt=yes`, Postgres uses `sslmode=require`, MySQL uses `ssl_mode=required`. Override per connection for local, non-TLS test databases.
+- Empty results preserve an Arrow schema, so downstream `duck_diff` views remain typed.
+- Hash output is lowercase hex and follows the RFC-0001 `hash_version = 2` envelope.
 
 ## Live tests
 

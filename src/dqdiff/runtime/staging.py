@@ -29,6 +29,7 @@ class StagingArea:
         self.root = root
         self.max_bytes = max_bytes
         self.bytes_written = 0
+        self.total_bytes_written = 0
         self.root.mkdir(parents=True, exist_ok=True)
         self.session.connection.execute(
             f"PRAGMA add_parquet_key({_literal(KEY_NAME)}, {_literal(key)})"
@@ -47,7 +48,9 @@ class StagingArea:
             f"(FORMAT parquet, COMPRESSION zstd, "
             f"ENCRYPTION_CONFIG {{footer_key: {_literal(KEY_NAME)}}})"
         )
-        self.bytes_written += path.stat().st_size
+        size = path.stat().st_size
+        self.bytes_written += size
+        self.total_bytes_written += size
         if self.max_bytes is not None and self.bytes_written > self.max_bytes:
             raise MemoryBudgetExceeded(
                 f"staging used {self.bytes_written} bytes, budget is {self.max_bytes} bytes"
