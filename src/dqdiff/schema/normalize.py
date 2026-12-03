@@ -67,6 +67,8 @@ def normalize_type(type_name: str) -> str:
         raise UnsupportedTypeError(f"unsupported complex type: {type_name}")
     if normalized.startswith("DECIMAL128"):
         normalized = normalized.replace("DECIMAL128", "DECIMAL")
+    if normalized.startswith("NUMERIC"):
+        normalized = normalized.replace("NUMERIC", "DECIMAL", 1)
     if normalized.startswith("DECIMAL"):
         return re.sub(r"\s+", "", normalized)
     if normalized.startswith("TIMESTAMP"):

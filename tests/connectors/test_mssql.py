@@ -8,23 +8,7 @@ from dqdiff.connectors.base import ColumnInfo
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
 from dqdiff.connectors.mssql.connector import MSSQLConnector
 from dqdiff.connectors.mssql.dialect import MSSQLDialect
-
-
-class FakeResult:
-    def __init__(self, table):
-        self.table = table
-
-    def to_arrow_table(self):
-        return self.table
-
-
-class FakeConnection:
-    def __init__(self):
-        self.queries = []
-
-    def sql(self, sql):
-        self.queries.append(sql)
-        return FakeResult(pa.table({"id": [1]}))
+from tests.connectors.fakes import FakeDuckDBConnection
 
 
 def connector(**options):
@@ -60,17 +44,19 @@ def test_rowversion_maps_to_bigint(monkeypatch):
 
 def test_execute_arrow_uses_mssql_scan():
     instance = connector()
-    instance._connection = FakeConnection()
+    connection = FakeDuckDBConnection()
+    instance._connection = connection
 
     instance.execute_arrow("SELECT [id] FROM [orders]").read_all()
 
-    assert "mssql_scan('mssql'" in instance._connection.queries[0]
-    assert "SELECT [id] FROM [orders]" in instance._connection.queries[0]
+    assert "mssql_scan('mssql'" in connection.queries[0]
+    assert "SELECT [id] FROM [orders]" in connection.queries[0]
 
 
 def test_scan_by_keys_batches_native_in_queries():
     instance = connector(key_batch_size=2)
-    instance._connection = FakeConnection()
+    connection = FakeDuckDBConnection()
+    instance._connection = connection
 
     instance.scan_by_keys(
         SourceRef(connection="mssql", database="dbo", table="orders"),
@@ -79,9 +65,9 @@ def test_scan_by_keys_batches_native_in_queries():
         ["name"],
     )
 
-    assert len(instance._connection.queries) == 2
-    assert "[dbo].[orders]" in instance._connection.queries[0]
-    assert "IN ((1), (2))" in instance._connection.queries[0]
+    assert len(connection.queries) == 2
+    assert "[dbo].[orders]" in connection.queries[0]
+    assert "IN ((1), (2))" in connection.queries[0]
 
 
 def test_dialect_uses_hashbytes_and_utf8_varchar():
