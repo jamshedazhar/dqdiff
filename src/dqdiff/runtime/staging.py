@@ -28,9 +28,9 @@ class StagingArea:
         self.session = session
         self.root = root
         self.max_bytes = max_bytes
-        self.bytes_written = 0
-        self.total_bytes_written = 0
         self.root.mkdir(parents=True, exist_ok=True)
+        self.bytes_written = sum(path.stat().st_size for path in self.root.glob("*.parquet"))
+        self.total_bytes_written = self.bytes_written
         self.session.connection.execute(
             f"PRAGMA add_parquet_key({_literal(KEY_NAME)}, {_literal(key)})"
         )

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import duckdb
 
-TERMINAL = {"clean", "done", "skipped", "mismatch", "error_budget"}
+TERMINAL = {"clean", "done", "skipped", "mismatch", "schema_mismatch", "error_budget"}
 IN_PROGRESS = {"schema_checked", "planned", "keyhash", "drilldown", "diffed"}
 
 
@@ -159,7 +159,11 @@ class StateStore:
         counts = counts or {}
         self._conn.execute(
             """
-            INSERT OR REPLACE INTO chunks
+            INSERT OR REPLACE INTO chunks(
+                run_id, table_name, chunk_id, predicate_hash, estimated_rows, status,
+                left_count, right_count, identical, different, left_only, right_only,
+                duplicate_keys, error
+            )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
@@ -222,6 +226,13 @@ class StateStore:
             "error": int(row[9]),
             "budget": int(row[10]),
         }
+
+    def chunk_ids(self, run_id: str, table_name: str) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT chunk_id FROM chunks WHERE run_id = ? AND table_name = ?",
+            [run_id, table_name],
+        ).fetchall()
+        return [row[0] for row in rows]
 
     def pending_chunks(self, run_id: str, table_name: str) -> list[str]:
         placeholders = ", ".join("?" for _ in TERMINAL)

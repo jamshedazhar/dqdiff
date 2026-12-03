@@ -85,7 +85,8 @@ class MaxComputeConnector(Connector):
             raise RuntimeError("connector is not connected")
         if ref.query is not None:
             return columns_from_query(self, ref)
-        table = self._client.get_table(ref.table)
+        table_name = f"{ref.database}.{ref.table}" if ref.database else ref.table
+        table = self._client.get_table(table_name)
         schema = getattr(table, "table_schema", None) or table.schema
         return [
             ColumnInfo(
@@ -149,7 +150,12 @@ class MaxComputeConnector(Connector):
     ) -> pa.RecordBatchReader:
         if ref.table is None and ref.query is None:
             raise ValueError("table or query reference is required")
-        relation = query_table_sql(ref) if ref.query is not None else f"`{ref.table}`"
+        if ref.query is not None:
+            relation = query_table_sql(ref)
+        elif ref.database:
+            relation = f"`{ref.database}`.`{ref.table}`"
+        else:
+            relation = f"`{ref.table}`"
         return batched_in_scan(
             self.execute_arrow,
             relation,

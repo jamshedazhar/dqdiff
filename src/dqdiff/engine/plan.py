@@ -79,6 +79,7 @@ class ComparisonPlan:
         table: TableMapping,
         source_columns: list[LogicalColumn],
         destination_columns: list[LogicalColumn],
+        allow_missing: bool = False,
     ) -> "ComparisonPlan":
         key = tuple(table.key or ())
         excluded = frozenset(table.exclude_columns) | frozenset(table.compare.ignore)
@@ -90,13 +91,28 @@ class ComparisonPlan:
         active = compared | set(key)
         source_by_name = {column.name: column for column in source_columns}
         destination_by_name = {column.name: column for column in destination_columns}
+        if len(source_by_name) != len(source_columns):
+            raise MappingValidationError(
+                f"table {table.name!r} has duplicate logical source columns"
+            )
+        if len(destination_by_name) != len(destination_columns):
+            raise MappingValidationError(
+                f"table {table.name!r} has duplicate logical destination columns"
+            )
         missing_source = sorted(active - source_by_name.keys())
         missing_destination = sorted(active - destination_by_name.keys())
-        if missing_source or missing_destination:
+        missing_keys = sorted(set(key) - (source_by_name.keys() & destination_by_name.keys()))
+        if missing_keys:
+            raise MappingValidationError(
+                f"table {table.name!r} is missing key columns: {missing_keys}"
+            )
+        if (missing_source or missing_destination) and not allow_missing:
             raise MappingValidationError(
                 f"table {table.name!r} is missing compared columns: "
                 f"source={missing_source}, destination={missing_destination}"
             )
+        active &= source_by_name.keys() & destination_by_name.keys()
+        compared &= active
 
         names = tuple(sorted(active))
         columns = tuple(

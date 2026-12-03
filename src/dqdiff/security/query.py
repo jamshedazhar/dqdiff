@@ -25,6 +25,8 @@ GROUPING_WORDS = frozenset({"and", "in", "not", "or"})
 
 
 def validate_read_query(sql: str, single_chunk: bool = False) -> None:
+    if "\\" in sql:
+        raise MappingValidationError("query must not contain backslashes")
     cleaned = strip_literals(sql, "query").strip()
     if not cleaned:
         raise MappingValidationError("query must not be empty")
@@ -48,6 +50,8 @@ def validate_read_query(sql: str, single_chunk: bool = False) -> None:
 
 
 def validate_predicate(sql: str, kind: str = "where") -> None:
+    if "\\" in sql:
+        raise MappingValidationError(f"{kind} must not contain backslashes")
     cleaned = strip_literals(sql, kind)
     if ";" in cleaned:
         raise MappingValidationError(f"{kind} must be a single boolean expression")

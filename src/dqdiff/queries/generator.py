@@ -1,3 +1,4 @@
+import datetime as dt
 from collections.abc import Sequence
 
 from dqdiff.config.models import SourceRef
@@ -15,7 +16,7 @@ def sql_literal(value: str) -> str:
 class QueryGenerator:
     def relation_sql(self, ref: SourceRef, dialect: Dialect) -> str:
         if ref.query is not None:
-            return f"({ref.query}) AS __dqdiff_relation"
+            return f"({ref.query}) {dialect.query_alias()}"
         if ref.table is None:
             raise MappingValidationError("table or query is required")
         parts = [ref.database, ref.table] if ref.database else [ref.table]
@@ -32,7 +33,26 @@ class QueryGenerator:
             return f"{column} {predicate.op}"
         if predicate.value is None:
             raise MappingValidationError(f"predicate {predicate.column!r} has no value")
-        return f"{column} {predicate.op} {dialect.literal(predicate.value)}"
+        value: object = predicate.value
+        if columns:
+            column_info = next(
+                (
+                    item
+                    for item in columns
+                    if item.name == predicate.column or item.physical == predicate.column
+                ),
+                None,
+            )
+            if column_info is not None:
+                type_name = column_info.type_name.upper()
+                try:
+                    if type_name == "DATE":
+                        value = dt.date.fromisoformat(str(value)[:10])
+                    elif type_name.startswith("TIMESTAMP"):
+                        value = dt.datetime.fromisoformat(str(value))
+                except ValueError:
+                    pass
+        return f"{column} {predicate.op} {dialect.literal(value)}"
 
     def where_sql(
         self,

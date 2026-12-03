@@ -342,3 +342,48 @@ def test_resume_rejects_unknown_run(tmp_path):
         orchestrator.run(run_id="missing", resume=True)
     state.close()
     session.close()
+
+
+def test_schema_only_reports_incompatible_schemas(tmp_path):
+    registry = ConnectorRegistry()
+    registry.register(
+        "fake",
+        lambda connection, secrets: FakeConnector(
+            {
+                "t": pa.table(
+                    {"id": [1], "name": ["a"]}
+                    if connection.options["side"] == "left"
+                    else {"id": [1], "other": ["a"]}
+                )
+            }
+        ),
+    )
+    dialects = DialectRegistry()
+    dialects.register("fake", DuckDBDialect)
+    state = StateStore(tmp_path / "state.duckdb")
+    config = mapping(tmp_path, ["id"], mode="schema_only")
+    session = DuckDBSession(config.runtime)
+    report = Orchestrator(
+        config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0))
+    ).run(run_id="r1")
+
+    assert report.status == "mismatch"
+    assert report.tables[0].status == "schema_mismatch"
+    assert report.tables[0].schema_status == "incompatible"
+    state.close()
+    session.close()
+
+
+def test_drilldown_can_clear_a_tolerance_mismatch(tmp_path):
+    orchestrator, state, session, _ = build(
+        tmp_path,
+        {"id": [1], "name": ["a"]},
+        {"id": [1], "name": ["b"]},
+    )
+    orchestrator.diff_engine = FakeDiffEngine(DiffSummary(1, 0, 0, 0))
+    report = orchestrator.run(run_id="r1")
+
+    assert report.status == "clean"
+    assert report.tables[0].different == 0
+    state.close()
+    session.close()

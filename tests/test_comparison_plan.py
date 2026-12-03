@@ -1,6 +1,9 @@
+import pytest
+
 from dqdiff.config.models import CompareOptions, SourceRef, TableMapping
 from dqdiff.connectors.base import ColumnInfo
 from dqdiff.engine.plan import ComparisonPlan
+from dqdiff.errors import MappingValidationError
 from dqdiff.schema.normalize import normalize_columns
 
 
@@ -62,3 +65,23 @@ def test_plan_drill_columns_include_context():
 
     assert [column.name for column in plan.source_drill] == ["id", "name", "note"]
     assert [column.name for column in plan.destination_drill] == ["id", "name", "note"]
+
+
+def test_duplicate_logical_columns_fail_closed():
+    source_columns = normalize_columns(
+        [ColumnInfo("id", "VARCHAR"), ColumnInfo("a", "VARCHAR"), ColumnInfo("a", "VARCHAR")]
+    )
+    with pytest.raises(MappingValidationError, match="duplicate logical"):
+        ComparisonPlan.build(table(), source_columns, source_columns)
+
+
+def test_allow_missing_compares_common_columns():
+    plan = ComparisonPlan.build(
+        table(compare=CompareOptions(allow_schema_mismatch=True)),
+        columns("id", "name"),
+        normalize_columns([ColumnInfo("id", "VARCHAR")]),
+        allow_missing=True,
+    )
+
+    assert plan.compared == frozenset()
+    assert [column.name for column in plan.columns] == ["id"]

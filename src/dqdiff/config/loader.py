@@ -10,12 +10,23 @@ from dqdiff.errors import MappingValidationError
 
 def _apply_defaults(raw: dict) -> dict:
     defaults = raw.get("defaults") or {}
+    if not isinstance(defaults, dict):
+        raise MappingValidationError("defaults must be a mapping")
     default_source = defaults.get("source")
-    for table in raw.get("tables") or []:
+    if default_source is not None and not isinstance(default_source, str):
+        raise MappingValidationError("defaults.source must be a connection name")
+    tables = raw.get("tables") or []
+    if not isinstance(tables, list):
+        raise MappingValidationError("tables must be a list")
+    for table in tables:
         if not isinstance(table, dict):
-            continue
+            raise MappingValidationError("each table mapping must be a mapping")
         if default_source and "source" not in table:
             destination = table.get("destination") or {}
+            if not isinstance(destination, dict):
+                raise MappingValidationError(
+                    f"table {table.get('name')!r} destination must be a mapping"
+                )
             if destination.get("query") is not None:
                 raise MappingValidationError(
                     f"table {table.get('name')!r} needs an explicit source for a query destination"
@@ -33,7 +44,14 @@ def _apply_defaults(raw: dict) -> dict:
         if "mode" not in table and "mode" in defaults:
             table["mode"] = defaults["mode"]
         if defaults.get("compare"):
-            table["compare"] = {**defaults["compare"], **(table.get("compare") or {})}
+            if not isinstance(defaults["compare"], dict):
+                raise MappingValidationError("defaults.compare must be a mapping")
+            table_compare = table.get("compare") or {}
+            if not isinstance(table_compare, dict):
+                raise MappingValidationError(
+                    f"table {table.get('name')!r} compare must be a mapping"
+                )
+            table["compare"] = {**defaults["compare"], **table_compare}
     return raw
 
 
@@ -55,7 +73,11 @@ def load_mapping(
     try:
         config = MappingConfig.model_validate(raw)
     except ValidationError as exc:
-        raise MappingValidationError(str(exc)) from exc
+        messages = []
+        for error in exc.errors():
+            location = ".".join(str(part) for part in error["loc"])
+            messages.append(f"{location}: {error['msg']}")
+        raise MappingValidationError("; ".join(messages)) from exc
 
     validate_mapping(config, known_connector_types)
     return config

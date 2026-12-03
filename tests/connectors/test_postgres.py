@@ -31,7 +31,7 @@ def test_attach_sql_is_read_only():
     assert "READ_ONLY true" in sql
     assert "dbname=sales" in sql
     assert "host=db.example.com" in sql
-    assert "sslmode=require" in sql
+    assert "sslmode=verify-full" in sql
 
 
 def test_execute_arrow_uses_postgres_query():

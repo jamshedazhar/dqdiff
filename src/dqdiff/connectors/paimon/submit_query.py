@@ -30,7 +30,9 @@ def read_result(source: str | bytes) -> pa.Table:
 
 
 def _download(url: str) -> bytes:
-    if not url.startswith(("http://", "https://")):
+    if not url.startswith("https://"):
+        if url.startswith("http://"):
+            raise DqdiffError("DLF result URL must use HTTPS")
         url = "https://" + url
     with urllib.request.urlopen(url, timeout=120) as response:
         return response.read()

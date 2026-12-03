@@ -154,3 +154,30 @@ def test_schema_drift_invalidates_completed_chunks(tmp_path: Path):
     assert drifted.status == "mismatch"
     state.close()
     session.close()
+
+
+def test_resume_rebuilds_when_chunk_plan_changes(tmp_path: Path):
+    state = StateStore(tmp_path / "state.duckdb")
+    session = DuckDBSession(config(tmp_path, 2).runtime)
+    first = orchestrator(
+        tmp_path,
+        state,
+        session,
+        {"id": [1, 2, 3, 4], "name": ["a", "b", "c", "d"]},
+        {"id": [1, 2, 3, 4], "name": ["a", "b", "c", "d"]},
+        max_rows=2,
+    ).run("r1")
+    resumed = orchestrator(
+        tmp_path,
+        state,
+        session,
+        {"id": list(range(1, 11)), "name": [str(value) for value in range(1, 11)]},
+        {"id": list(range(1, 11)), "name": [str(value) for value in range(1, 11)]},
+        max_rows=2,
+    ).run("r1", resume=True)
+
+    assert first.status == "clean"
+    assert resumed.status == "clean"
+    assert resumed.tables[0].rows_scanned == 20
+    state.close()
+    session.close()

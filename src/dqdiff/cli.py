@@ -9,6 +9,7 @@ import typer
 
 from dqdiff import __version__
 from dqdiff.config.loader import load_mapping
+from dqdiff.config.models import CONNECTOR_TYPES
 from dqdiff.connectors.catalog import CONNECTORS, connector_rows
 from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.dialects.duckdb import DuckDBDialect
@@ -102,10 +103,27 @@ def _relation_with_filter(generator: QueryGenerator, ref, dialect) -> str:
     return f"{sql} WHERE {ref.where}" if ref.where else sql
 
 
+def _sensitive_options(config) -> dict[str, dict[str, object]]:
+    markers = ("password", "secret", "token", "access_key", "api_key")
+    return {
+        name: {
+            key: value
+            for key, value in connection.options.items()
+            if any(marker in key.lower() for marker in markers)
+        }
+        for name, connection in config.connections.items()
+    }
+
+
 @app.command("dry-run")
 def dry_run(mapping: Annotated[Path, typer.Option("--mapping")]) -> None:
     try:
-        config = load_mapping(mapping)
+        connectors = ConnectorRegistry()
+        connectors.load_entry_points()
+        config = load_mapping(
+            mapping,
+            known_connector_types=set(CONNECTOR_TYPES) | connectors.registered_types(),
+        )
         dialects = DialectRegistry()
         dialects.load_entry_points()
         dialects.register("duckdb", DuckDBDialect)
@@ -121,10 +139,10 @@ def dry_run(mapping: Annotated[Path, typer.Option("--mapping")]) -> None:
             ):
                 dialect = _dialect_for(config.connections[connection].type, dialects)
                 sql = _relation_with_filter(generator, ref, dialect)
-                typer.echo(f"  {label}: {redact_sql(sql, {})}")
+                typer.echo(f"  {label}: {redact_sql(sql, _sensitive_options(config))}")
     except typer.Exit:
         raise
-    except (DqdiffError, ValueError, KeyError, OSError) as exc:
+    except (DqdiffError, ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
         _fail(exc)
 
 
@@ -143,11 +161,14 @@ def run(
     secrets: dict[str, dict[str, str]] = {}
     try:
         resolved_run_id = safe_run_id(run_id or uuid.uuid4().hex[:12])
-        config = load_mapping(mapping)
-        store = StateStore(state)
-        session = DuckDBSession(config.runtime)
         connectors = ConnectorRegistry()
         connectors.load_entry_points()
+        config = load_mapping(
+            mapping,
+            known_connector_types=set(CONNECTOR_TYPES) | connectors.registered_types(),
+        )
+        store = StateStore(state)
+        session = DuckDBSession(config.runtime)
         dialects = DialectRegistry()
         dialects.load_entry_points()
         secrets = SecretResolver().resolve_all(config)
@@ -167,7 +188,7 @@ def run(
         raise typer.Exit(code=_exit_code(result))
     except typer.Exit:
         raise
-    except (DqdiffError, ValueError, KeyError, OSError) as exc:
+    except (DqdiffError, ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
         _fail(exc, secrets)
     finally:
         if session is not None:

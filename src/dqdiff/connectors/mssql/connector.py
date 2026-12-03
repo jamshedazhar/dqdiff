@@ -24,6 +24,10 @@ class MSSQLConnector(DuckDBCatalogBase):
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "mssql"))
 
+    @property
+    def default_schema(self) -> str | None:
+        return self.config.options.get("schema", "dbo")
+
     def _prepare(self, connection) -> None:
         load_extension(connection, "mssql", "mssql")
 
@@ -41,7 +45,7 @@ class MSSQLConnector(DuckDBCatalogBase):
             f"Password={self.secrets.get('password', '')}",
         ]
         parts.append("Encrypt=yes" if options.get("encrypt", True) else "Encrypt=no")
-        if options.get("trust_server_certificate", True):
+        if options.get("trust_server_certificate", False):
             parts.append("TrustServerCertificate=yes")
         return ";".join(parts)
 

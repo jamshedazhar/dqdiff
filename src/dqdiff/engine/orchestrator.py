@@ -40,7 +40,7 @@ class TableOutcome:
     right_only: int = 0
     duplicate_keys: int = 0
     rows_scanned: int = 0
-    schema_status: str = "compatible"
+    schema_status: str = "unknown"
     elapsed_ms: int = 0
     error: str | None = None
 
@@ -153,7 +153,11 @@ class Orchestrator:
             finally:
                 self._close_connectors()
         finally:
-            staging.cleanup()
+            try:
+                staging.cleanup()
+            except Exception:
+                self.state.finish_run(run_id, "error")
+                raise
 
     def _run_table(self, table, run_id, staging, guard, resume):
         table_started = time.perf_counter()
@@ -173,15 +177,6 @@ class Orchestrator:
         self.state.upsert_table(run_id, table.name, table.effective_mode)
         schema = compare_schemas(source_columns, destination_columns, set(table.exclude_columns))
         self.state.set_table_status(run_id, table.name, "schema_checked")
-        if table.effective_mode == "schema_only":
-            self.state.set_table_status(run_id, table.name, "schema_only")
-            return TableOutcome(
-                table.name,
-                "schema_only",
-                schema_status="schema_only",
-                elapsed_ms=int((time.perf_counter() - table_started) * 1000),
-            )
-
         key = list(table.key or ())
         compared = set(compared_names(table, source_columns))
         compatible = schema.is_compatible(compared, set(key))
@@ -192,6 +187,15 @@ class Orchestrator:
             if table.compare.allow_schema_mismatch
             else "incompatible"
         )
+        if table.effective_mode == "schema_only":
+            status = "schema_only" if compatible else "schema_mismatch"
+            self.state.set_table_status(run_id, table.name, status)
+            return TableOutcome(
+                table.name,
+                status,
+                schema_status=schema_status,
+                elapsed_ms=int((time.perf_counter() - table_started) * 1000),
+            )
         if not compatible:
             if table.compare.allow_schema_mismatch:
                 self.state.set_table_status(run_id, table.name, "schema_warning")
@@ -204,7 +208,12 @@ class Orchestrator:
                     elapsed_ms=int((time.perf_counter() - table_started) * 1000),
                 )
 
-        plan = ComparisonPlan.build(table, source_columns, destination_columns)
+        plan = ComparisonPlan.build(
+            table,
+            source_columns,
+            destination_columns,
+            allow_missing=table.compare.allow_schema_mismatch,
+        )
         current_schema_hash = schema_hash(
             table,
             source_columns,
@@ -221,15 +230,10 @@ class Orchestrator:
         destination_drill = list(plan.destination_drill)
         drill_options = table.compare.model_copy(
             update={
-                "columns": sorted(compared),
+                "columns": sorted(plan.compared),
                 "ignore": [],
             }
         )
-
-        if resume and not self.state.pending_chunks(run_id, table.name):
-            prior_result = self.state.table_result(run_id, table.name)
-            if prior_result is not None:
-                return self._resume_outcome(run_id, table.name, prior_result)
 
         chunks = plan_chunks(
             table.source,
@@ -246,6 +250,10 @@ class Orchestrator:
             single_chunk=table.single_chunk,
         )
         pending = self._prepare_chunks(run_id, table, chunks, resume)
+        if resume and not pending:
+            prior_result = self.state.table_result(run_id, table.name)
+            if prior_result is not None:
+                return self._resume_outcome(run_id, table.name, prior_result)
         fingerprinter = FingerprintEngine(
             self.generator,
             staging,
@@ -304,10 +312,18 @@ class Orchestrator:
                         left_only=drill.left_only,
                         right_only=drill.right_only,
                     )
-                    if drill.different or drill.left_only or drill.right_only:
-                        result = replace(result, status="mismatch")
+                    result = replace(
+                        result,
+                        status=(
+                            "mismatch"
+                            if drill.different or drill.left_only or drill.right_only
+                            else "clean"
+                        ),
+                    )
                 elif not result.different_keys_truncated:
                     counts["different"] = drill.different
+                    if not drill.different and not counts["left_only"] and not counts["right_only"]:
+                        result = replace(result, status="clean")
             self.state.set_chunk_status(run_id, table.name, chunk.id, result.status, counts=counts)
             if result.status == "mismatch":
                 outcome.status = "mismatch"
@@ -386,13 +402,20 @@ class Orchestrator:
             right_only=prior["right_only"],
             duplicate_keys=prior["duplicate_keys"],
             rows_scanned=prior["left_count"] + prior["right_count"],
+            schema_status="unknown",
         )
 
     def _prepare_chunks(self, run_id, table, chunks: list[Chunk], resume: bool) -> set[str]:
+        new_ids = {chunk.id for chunk in chunks}
         if resume:
-            pending = set(self.state.pending_chunks(run_id, table.name))
-            if pending:
-                return pending
+            old_ids = set(self.state.chunk_ids(run_id, table.name))
+            if old_ids == new_ids:
+                pending = set(self.state.pending_chunks(run_id, table.name))
+                if pending:
+                    return pending
+                return set()
+            if old_ids:
+                self.state.invalidate_table(run_id, table.name)
         for chunk in chunks:
             self.state.set_chunk_status(
                 run_id,
@@ -401,7 +424,7 @@ class Orchestrator:
                 "pending",
                 predicate_hash=_predicate_hash(chunk),
             )
-        return {chunk.id for chunk in chunks}
+        return new_ids
 
 
 def _predicate_hash(chunk: Chunk) -> str:
@@ -424,6 +447,6 @@ def _counts(result) -> dict[str, int]:
 def _run_status(outcomes: list[TableOutcome]) -> str:
     if any(outcome.status in {"error", "error_budget", "incompatible"} for outcome in outcomes):
         return "error"
-    if any(outcome.status == "mismatch" for outcome in outcomes):
+    if any(outcome.status in {"mismatch", "schema_mismatch"} for outcome in outcomes):
         return "mismatch"
     return "clean"

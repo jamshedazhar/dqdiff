@@ -65,7 +65,8 @@ class FakeConnector(Connector):
         connection.register("keys", keys)
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
         join = " AND ".join(
-            f"data.{quote(column)} = keys.{quote(column)}" for column in key_columns
+            f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}"
+            for column in key_columns
         )
         sql = f"SELECT {projection} FROM data JOIN keys ON {join}"
         return connection.sql(sql).to_arrow_reader(10_000)

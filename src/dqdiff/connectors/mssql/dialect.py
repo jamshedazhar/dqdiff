@@ -13,6 +13,8 @@ class MSSQLDialect(DuckDBDialect):
         return "[" + identifier.replace("]", "]]") + "]"
 
     def limit_sql(self, sql: str, rows: int) -> str:
+        if " ORDER BY " in f" {sql.upper()} ":
+            return f"{sql} OFFSET 0 ROWS FETCH NEXT {rows} ROWS ONLY"
         return f"SELECT TOP {rows} * FROM ({sql}) AS __dqdiff_limit"
 
     def hash(self, expr: str, algorithm: str) -> str:

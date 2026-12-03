@@ -53,5 +53,5 @@ def validate_mapping(
         raise MappingValidationError("threads must be positive")
     if runtime.max_rows_per_chunk < 1:
         raise MappingValidationError("max_rows_per_chunk must be positive")
-    if runtime.hash_version < 1:
-        raise MappingValidationError("hash_version must be positive")
+    if runtime.hash_version != 2:
+        raise MappingValidationError("hash_version must be 2")

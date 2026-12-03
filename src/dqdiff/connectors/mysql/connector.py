@@ -5,6 +5,7 @@ import pyarrow as pa
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
+from dqdiff.connectors.mysql.dialect import MySQLDialect
 from dqdiff.connectors.query import query_table_sql
 from dqdiff.connectors.shared import batched_in_scan, load_extension
 
@@ -24,6 +25,10 @@ class MySQLConnector(DuckDBCatalogBase):
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "mysql"))
 
+    @property
+    def default_schema(self) -> str | None:
+        return self.config.options.get("database")
+
     def _prepare(self, connection) -> None:
         load_extension(connection, "mysql", "mysql")
 
@@ -38,7 +43,7 @@ class MySQLConnector(DuckDBCatalogBase):
             ("user", self.secrets.get("user") or options.get("user")),
             ("password", self.secrets.get("password")),
             ("database", options.get("database")),
-            ("ssl_mode", options.get("ssl_mode", "required")),
+            ("ssl_mode", options.get("ssl_mode", "verify_identity")),
         ):
             if value is not None:
                 parts.append(f"{key}={value}")
@@ -87,4 +92,5 @@ class MySQLConnector(DuckDBCatalogBase):
             columns,
             quote,
             int(self.config.options.get("key_batch_size", 1_000)),
+            literal=MySQLDialect().literal,
         )

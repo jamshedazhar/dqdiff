@@ -20,6 +20,9 @@ class OracleDialect(DuckDBDialect):
     def table_identifier(self, identifier: str) -> str:
         return identifier.upper()
 
+    def query_alias(self, alias: str = "__dqdiff_relation") -> str:
+        return "dqdiff_relation"
+
     def limit_sql(self, sql: str, rows: int) -> str:
         return f'SELECT * FROM ({sql}) "__dqdiff_limit" FETCH FIRST {rows} ROWS ONLY'
 

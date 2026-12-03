@@ -5,6 +5,7 @@ import pyarrow as pa
 from dqdiff.config.models import SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector
 from dqdiff.dialects.base import Dialect
+from dqdiff.errors import DqdiffError
 from dqdiff.planner.chunks import Chunk
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
@@ -144,6 +145,15 @@ class FingerprintEngine:
                 different_keys = None
                 truncated = False
                 if exact:
+                    key_count = connection.execute(
+                        "SELECT count(*) FROM ("
+                        "SELECT __key FROM fp_left UNION SELECT __key FROM fp_right)"
+                    ).fetchall()[0][0]
+                    if key_count > self.max_different_keys:
+                        raise DqdiffError(
+                            f"exact drilldown needs {key_count} keys, above the "
+                            f"{self.max_different_keys}-key safety cap"
+                        )
                     different_keys = connection.sql(
                         f"SELECT __key, {raw_keys} FROM fp_left "
                         f"UNION SELECT __key, {raw_keys} FROM fp_right"

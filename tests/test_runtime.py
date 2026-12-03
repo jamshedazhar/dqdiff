@@ -1,3 +1,5 @@
+import os
+import time
 from pathlib import Path
 
 import duckdb
@@ -93,6 +95,8 @@ def test_orphan_staging_directories_are_swept(tmp_path):
     (parent / "keep_run").mkdir()
     (parent / "not-a-run!").mkdir()
 
+    old = time.time() - 7200
+    os.utime(parent / "old_run", (old, old))
     removed = sweep_staging(tmp_path / "temp", keep_run_id="keep_run")
 
     assert [path.name for path in removed] == ["old_run"]

@@ -50,7 +50,8 @@ def quote(identifier: str) -> str:
 
 def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
     if ref.query is not None:
-        return f"({ref.query}) AS __dqdiff_relation"
+        alias = dialect.query_alias() if dialect else "AS __dqdiff_relation"
+        return f"({ref.query}) {alias}"
     if ref.table is None:
         raise ChunkPlanningError("table or query is required")
     quote_fn = dialect.quote if dialect else quote
@@ -60,6 +61,11 @@ def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
         else [dialect.table_identifier(ref.table) if dialect else ref.table]
     )
     return ".".join(quote_fn(part) for part in names)
+
+
+def filtered_relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
+    relation = relation_sql(ref, dialect)
+    return f"{relation} WHERE ({ref.where})" if ref.where else relation
 
 
 def fetch(connector: Connector, sql: str) -> list[dict]:
@@ -74,7 +80,7 @@ def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
         sql = (
             f"SELECT min({quote_fn(physical)}) AS {quote_fn('lo')}, "
             f"max({quote_fn(physical)}) AS {quote_fn('hi')} "
-            f"FROM {relation_sql(ref, dialect)}"
+            f"FROM {filtered_relation_sql(ref, dialect)}"
         )
         row = fetch(connector, sql)[0]
         if row["lo"] is not None and row["hi"] is not None:
@@ -91,7 +97,7 @@ def distinct_values(refs: list[Ref], column: str) -> list[str]:
         quote_fn = dialect.quote if dialect else quote
         base = (
             f"SELECT DISTINCT {quote_fn(physical)} AS {quote_fn('value')} "
-            f"FROM {relation_sql(ref, dialect)} "
+            f"FROM {filtered_relation_sql(ref, dialect)} "
             f"WHERE {quote_fn(physical)} IS NOT NULL ORDER BY {quote_fn('value')}"
         )
         sql = (
@@ -214,7 +220,7 @@ def bounded_count(
     dialect: Dialect | None,
     limit: int,
 ) -> int:
-    relation = relation_sql(ref, dialect)
+    relation = filtered_relation_sql(ref, dialect)
     base = f"SELECT 1 FROM {relation}"
     limited = (
         dialect.limit_sql(base, limit)
@@ -272,6 +278,12 @@ def plan_chunks(
         for partition in connector.list_partitions(ref)
     }
     columns = list(dict.fromkeys(([chunk_by] if chunk_by else []) + (key or [])))
+    for column in columns:
+        type_name = column_type(refs, column) or ""
+        if type_name.startswith(("BLOB", "BINARY", "VARBINARY")):
+            raise ChunkPlanningError(
+                f"cannot chunk binary column {column!r}; use single_chunk or a text key"
+            )
     if partitions:
         chunks = []
         for predicates in partitions:
@@ -286,6 +298,10 @@ def plan_chunks(
             null_columns = [column for column in columns if column not in partition_columns]
             for null_chunk in null_pattern_chunks(refs, null_columns):
                 chunks.append(chunk(predicates + null_chunk.predicates))
+        partition_names = sorted(
+            {predicate.column for predicates in partitions for predicate in predicates}
+        )
+        chunks.extend(null_pattern_chunks(refs, partition_names))
         return chunks
 
     if columns:

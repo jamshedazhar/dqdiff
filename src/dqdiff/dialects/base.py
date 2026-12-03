@@ -15,6 +15,9 @@ class Dialect(ABC):
     def table_identifier(self, identifier: str) -> str:
         return identifier
 
+    def query_alias(self, alias: str = "__dqdiff_relation") -> str:
+        return f"AS {alias}"
+
     def limit_sql(self, sql: str, rows: int) -> str:
         return f"SELECT * FROM ({sql}) AS __dqdiff_limit LIMIT {rows}"
 

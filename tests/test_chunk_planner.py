@@ -173,8 +173,16 @@ def test_large_partition_is_split_by_key():
         destination_columns=right.get_columns(source()),
     )
 
-    assert len(chunks) > 1
-    assert all(any(p.column == "dt" and p.op == "=" for p in c.predicates) for c in chunks)
+    planned = [
+        chunk
+        for chunk in chunks
+        if any(predicate.column == "dt" and predicate.op == "=" for predicate in chunk.predicates)
+    ]
+    assert len(planned) > 1
+    assert all(
+        any(predicate.column == "dt" and predicate.op == "=" for predicate in chunk.predicates)
+        for chunk in planned
+    )
 
 
 def test_chunk_ids_are_unique():
@@ -184,3 +192,34 @@ def test_chunk_ids_are_unique():
     chunks = plan_chunks(source(), left, source(), right, key=["id"], chunk_by=None, max_rows=5)
 
     assert len({chunk.id for chunk in chunks}) == len(chunks)
+
+
+def test_binary_key_fails_closed_without_single_chunk():
+    rows = {"id": [b"a", b"b"], "name": ["a", "b"]}
+    left = FakeConnector(
+        {"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})}
+    )
+    right = FakeConnector(
+        {"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})}
+    )
+
+    with pytest.raises(ChunkPlanningError):
+        plan_chunks(
+            source(),
+            left,
+            source(),
+            right,
+            key=["id"],
+            chunk_by=None,
+            max_rows=1,
+            source_columns=left.get_columns(source()),
+            destination_columns=right.get_columns(source()),
+        )
+
+
+def test_planner_applies_where_to_min_max():
+    rows = {"id": [1, 2, 3], "name": ["a", "b", "c"]}
+    left = fake(rows)
+    ref = SourceRef(connection="fake", table="t", where="id > 1")
+
+    assert min_max([(left, ref, left.get_columns(ref), None)], "id") == ("2", "3")

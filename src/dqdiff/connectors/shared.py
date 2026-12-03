@@ -47,10 +47,25 @@ def batched_in_scan(
     sqls = []
     for offset in range(0, keys.num_rows, batch_size):
         rows = keys.slice(offset, batch_size).to_pylist()
-        values = ", ".join(
-            "(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in rows
-        )
-        sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
+        present = [row for row in rows if all(row[column] is not None for column in key_columns)]
+        missing = [row for row in rows if any(row[column] is None for column in key_columns)]
+        if present:
+            values = ", ".join(
+                "(" + ", ".join(literal(row[column]) for column in key_columns) + ")"
+                for row in present
+            )
+            sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
+        if missing:
+            alternatives = []
+            for row in missing:
+                terms = " AND ".join(
+                    f"{quote(column)} IS NULL"
+                    if row[column] is None
+                    else f"{quote(column)} = {literal(row[column])}"
+                    for column in key_columns
+                )
+                alternatives.append(f"({terms})")
+            sqls.append(f"SELECT {projection} FROM {table_sql} WHERE " + " OR ".join(alternatives))
     first = execute(sqls[0])
 
     def batches() -> Iterator[pa.RecordBatch]:

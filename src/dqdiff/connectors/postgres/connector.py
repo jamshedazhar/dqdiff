@@ -20,6 +20,10 @@ class PostgresConnector(DuckDBCatalogBase):
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "postgres"))
 
+    @property
+    def default_schema(self) -> str | None:
+        return self.config.options.get("schema", "public")
+
     def _prepare(self, connection) -> None:
         load_extension(connection, "postgres", "postgres")
 
@@ -34,10 +38,12 @@ class PostgresConnector(DuckDBCatalogBase):
             ("dbname", options.get("database")),
             ("user", self.secrets.get("user") or options.get("user")),
             ("password", self.secrets.get("password")),
-            ("sslmode", options.get("sslmode", "require")),
+            ("sslmode", options.get("sslmode", "verify-full")),
+            ("options", options.get("options", "-c timezone=UTC")),
         ):
             if value is not None:
-                parts.append(f"{key}={value}")
+                rendered = f"'{value}'" if key == "options" else value
+                parts.append(f"{key}={rendered}")
         return " ".join(parts)
 
     def attach_sql(self) -> str:

@@ -32,6 +32,10 @@ class DuckDBCatalogBase(Connector):
     def catalog_alias(self) -> str | None:
         return self.config.options.get("alias", self.default_alias)
 
+    @property
+    def default_schema(self) -> str | None:
+        return self.config.options.get("schema")
+
     def connect(self) -> None:
         self._connection = duckdb.connect()
         try:
@@ -69,9 +73,10 @@ class DuckDBCatalogBase(Connector):
             WHERE table_name = ?
         """
         params = [ref.table]
-        if ref.database:
+        schema = ref.database or self.default_schema
+        if schema:
             query += " AND schema_name = ?"
-            params.append(ref.database)
+            params.append(schema)
         if self.catalog_alias:
             query += " AND database_name = ?"
             params.append(self.catalog_alias)
@@ -110,7 +115,8 @@ class DuckDBCatalogBase(Connector):
         )
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
         join = " AND ".join(
-            f"data.{quote(column)} = keys.{quote(column)}" for column in key_columns
+            f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}"
+            for column in key_columns
         )
         return self.connection.sql(
             f"SELECT {projection} FROM {relation} data JOIN keys ON {join}"

@@ -1,5 +1,6 @@
 import re
 import shutil
+import time
 from pathlib import Path
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -22,15 +23,22 @@ def parse_size(value: str) -> int:
     return int(match.group(1)) * SIZE_UNITS[(match.group(2) or "B").upper()]
 
 
-def sweep_staging(temp_dir: Path, keep_run_id: str | None = None) -> list[Path]:
+def sweep_staging(
+    temp_dir: Path,
+    keep_run_id: str | None = None,
+    min_age_seconds: float = 3600,
+) -> list[Path]:
     parent = Path(temp_dir) / "staging"
     if not parent.exists():
         return []
+    now = time.time()
     removed = []
     for entry in parent.iterdir():
         if not entry.is_dir() or RUN_ID_RE.fullmatch(entry.name) is None:
             continue
         if keep_run_id is not None and entry.name == keep_run_id:
+            continue
+        if now - entry.stat().st_mtime < min_age_seconds:
             continue
         if entry.is_symlink():
             entry.unlink()

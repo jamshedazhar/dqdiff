@@ -87,3 +87,25 @@ def test_mapping_loader_rejects_unsafe_query(tmp_path: Path):
 
     with pytest.raises(MappingValidationError, match="SELECT|forbidden"):
         load_mapping(path)
+
+
+def test_rejects_backslash_escape_ambiguity():
+    with pytest.raises(MappingValidationError):
+        validate_predicate("x = 'a\\' OR 1=1) --'")
+    with pytest.raises(MappingValidationError):
+        validate_read_query("SELECT * FROM t WHERE x = 'a\\'; DROP TABLE t; --'")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT dblink_exec('dbname=other', 'DROP TABLE x')",
+        "SELECT pg_read_file('/etc/passwd')",
+        "SELECT read_text('/etc/passwd')",
+        "SELECT utl_http.request('http://example.com')",
+        "SELECT * FROM OPENROWSET('x', 'y', 'z')",
+    ],
+)
+def test_rejects_dangerous_query_functions(sql):
+    with pytest.raises(MappingValidationError):
+        validate_read_query(sql)
