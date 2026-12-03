@@ -35,20 +35,20 @@ def main() -> int:
     print(f"dlf catalogs: {[catalog.name for catalog in catalogs]}")
     if not catalogs:
         try:
-            client.create_catalog(
+            created = client.create_catalog(
                 models.CreateCatalogRequest(
                     name="dqdiff_validation",
                     type="PAIMON",
                     is_shared=False,
                     options={},
                 )
-            )
+            ).body.catalog_id
         except Exception as exc:
             print(f"dlf blocked: {exc}")
             print("record: no DLF catalog exists and the RAM user cannot create one")
         else:
-            print("created disposable DLF catalog dqdiff_validation")
-            client.drop_catalog(models.DropCatalogRequest(catalog_id="dqdiff_validation"))
+            print(f"created disposable DLF catalog {created}")
+            client.drop_catalog(created)
             print("dropped disposable DLF catalog")
 
     try:
