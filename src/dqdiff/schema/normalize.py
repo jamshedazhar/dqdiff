@@ -65,6 +65,8 @@ class LogicalColumn:
 
 def normalize_type(type_name: str) -> str:
     normalized = re.sub(r"\s+", " ", type_name.strip().upper())
+    if normalized.startswith("MSSQL_"):
+        normalized = normalized[6:]
     if normalized.startswith(COMPLEX_TYPES):
         raise UnsupportedTypeError(f"unsupported complex type: {type_name}")
     if normalized.startswith("DECIMAL128"):

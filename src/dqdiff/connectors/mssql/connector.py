@@ -18,6 +18,8 @@ def tsql_quote(identifier: str) -> str:
 
 
 class MSSQLConnector(DuckDBCatalogBase):
+    dialect_name = "tsql"
+
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "mssql"))
@@ -54,9 +56,7 @@ class MSSQLConnector(DuckDBCatalogBase):
         return [
             ColumnInfo(
                 column.name,
-                "BIGINT"
-                if column.type_name.upper() in {"ROWVERSION", "TIMESTAMP"}
-                else column.type_name,
+                "BIGINT" if column.type_name.upper() == "ROWVERSION" else column.type_name,
                 column.nullable,
             )
             for column in columns

@@ -18,6 +18,8 @@ def literal(value: str) -> str:
 
 
 class MySQLConnector(DuckDBCatalogBase):
+    dialect_name = "mysql"
+
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "mysql"))

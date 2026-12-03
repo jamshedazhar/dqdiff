@@ -14,6 +14,8 @@ def literal(value: str) -> str:
 
 
 class PostgresConnector(DuckDBCatalogBase):
+    dialect_name = "postgres"
+
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
         self.alias = str(self.config.options.get("alias", "postgres"))

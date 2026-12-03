@@ -23,6 +23,8 @@ class MSSQLDialect(DuckDBDialect):
         raise ValueError(f"unsupported hash algorithm: {algorithm}")
 
     def concat(self, parts: Sequence[str], separator: str) -> str:
+        if len(parts) == 1:
+            return parts[0]
         values = f", '{separator}', ".join(parts)
         return f"CONCAT({values})"
 
@@ -31,7 +33,8 @@ class MSSQLDialect(DuckDBDialect):
         return (
             f"CASE WHEN {value} = 0 THEN '0' "
             f"WHEN {value} <> {value} THEN 'nan' "
-            f"ELSE REPLACE(LOWER(FORMAT({value}, '0.00000000000000e+0', 'en-US')), "
+            f"ELSE REPLACE(LOWER(CONVERT(VARCHAR(64), "
+            f"FORMAT({value}, '0.00000000000000e+0', 'en-US')) COLLATE {UTF8}), "
             f"'e+', 'e') END"
         )
 
@@ -46,7 +49,10 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "date":
             return f"CONVERT(VARCHAR(10), {expr}, 23)"
         if tag == "ts":
-            return f"FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', 'en-US')"
+            return (
+                f"CONVERT(VARCHAR(32), FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', "
+                f"'en-US')) COLLATE {UTF8}"
+            )
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":

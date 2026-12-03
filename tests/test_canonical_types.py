@@ -120,6 +120,8 @@ def test_key_literals_are_typed_and_null_safe():
         ("character varying(20)", "VARCHAR"),
         ("LARGE_STRING", "VARCHAR"),
         ("LARGE_BINARY", "BLOB"),
+        ("MSSQL_NVARCHAR(100)", "VARCHAR"),
+        ("MSSQL_DATETIME2", "TIMESTAMP"),
         ("DATE32", "DATE"),
         ("DECIMAL128(10, 2)", "DECIMAL(10,2)"),
     ],

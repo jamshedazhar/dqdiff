@@ -56,7 +56,7 @@ def connector(**options):
     )
 
 
-def test_connect_opens_read_only_transaction(monkeypatch):
+def test_connect_sets_utc_and_nls(monkeypatch):
     cursor = FakeCursor()
     client = FakeClient(cursor)
     module = types.ModuleType("oracledb")
@@ -66,7 +66,8 @@ def test_connect_opens_read_only_transaction(monkeypatch):
     instance = connector()
     instance.connect()
 
-    assert "SET TRANSACTION READ ONLY" in cursor.queries
+    assert "ALTER SESSION SET TIME_ZONE = 'UTC'" in cursor.queries
+    assert "ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'" in cursor.queries
     assert instance._client is client
 
 
@@ -101,9 +102,9 @@ def test_empty_oracle_result_keeps_typed_schema(monkeypatch):
 
     schema = instance.execute_arrow("SELECT id, name FROM orders").schema
 
-    assert [field.name for field in schema] == ["ID", "NAME"]
-    assert schema.field("ID").type == pa.float64()
-    assert schema.field("NAME").type == pa.string()
+    assert [field.name for field in schema] == ["id", "name"]
+    assert schema.field("id").type == pa.float64()
+    assert schema.field("name").type == pa.string()
 
 
 def test_get_columns_maps_oracle_types():
@@ -142,9 +143,9 @@ def test_execute_arrow_batches_rows():
     table = instance.execute_arrow("SELECT id, name FROM orders").read_all()
 
     assert table.to_pylist() == [
-        {"ID": 1, "NAME": "a"},
-        {"ID": 2, "NAME": "b"},
-        {"ID": 3, "NAME": "c"},
+        {"id": 1, "name": "a"},
+        {"id": 2, "name": "b"},
+        {"id": 3, "name": "c"},
     ]
 
 

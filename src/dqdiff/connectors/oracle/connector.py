@@ -1,5 +1,6 @@
 import datetime as dt
 from collections.abc import Sequence
+from decimal import Decimal
 
 import pyarrow as pa
 
@@ -28,10 +29,22 @@ def literal(value: object) -> str:
 
 
 def _description_type(description: object) -> str:
+    if len(description) <= 1:  # type: ignore[arg-type]
+        return "VARCHAR"
     import oracledb
 
     code = description[1]  # type: ignore[index]
     if code == oracledb.DB_TYPE_NUMBER:
+        precision = description[4] if len(description) > 4 else None  # type: ignore[arg-type]
+        scale = description[5] if len(description) > 5 else None  # type: ignore[arg-type]
+        if precision:
+            if not scale:
+                if precision > 18:
+                    return f"DECIMAL({precision},0)"
+                if precision > 9:
+                    return "BIGINT"
+                return "INTEGER" if precision > 4 else "SMALLINT"
+            return f"DECIMAL({precision},{scale})"
         return "NUMBER"
     if code == oracledb.DB_TYPE_DATE:
         return "DATE"
@@ -45,7 +58,10 @@ def _description_type(description: object) -> str:
         return "BINARY_DOUBLE"
     if code == oracledb.DB_TYPE_BINARY_FLOAT:
         return "BINARY_FLOAT"
-    if code == oracledb.DB_TYPE_BLOB:
+    if code in {
+        getattr(oracledb, "DB_TYPE_BLOB", None),
+        getattr(oracledb, "DB_TYPE_RAW", None),
+    }:
         return "BLOB"
     return "VARCHAR"
 
@@ -53,15 +69,10 @@ def _description_type(description: object) -> str:
 def _arrow_type(data_type: str) -> pa.DataType:
     if data_type in {"BIGINT", "INTEGER", "SMALLINT"}:
         return pa.int64()
-    if (
-        data_type == "NUMBER"
-        or data_type.startswith("DECIMAL")
-        or data_type
-        in {
-            "DOUBLE",
-            "FLOAT",
-        }
-    ):
+    if data_type.startswith("DECIMAL"):
+        precision, scale = data_type[8:-1].split(",")
+        return pa.decimal128(int(precision), int(scale))
+    if data_type in {"NUMBER", "DOUBLE", "FLOAT"}:
         return pa.float64()
     if data_type in {"DATE", "TIMESTAMP"}:
         return pa.timestamp("us")
@@ -111,17 +122,19 @@ class OracleConnector(Connector):
     def connect(self) -> None:
         import oracledb
 
+        if hasattr(oracledb, "defaults"):
+            oracledb.defaults.fetch_decimals = True
         self._client = oracledb.connect(
             user=self.secrets.get("user") or self.config.options.get("user"),
             password=self.secrets.get("password", ""),
             dsn=self.config.options.get("dsn"),
         )
         self._client.fetch_lobs = False
+        self._client.fetch_decimals = True
         cursor = self._client.cursor()
         try:
             cursor.execute("ALTER SESSION SET TIME_ZONE = 'UTC'")
             cursor.execute("ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'")
-            cursor.execute("SET TRANSACTION READ ONLY")
         finally:
             cursor.close()
 
@@ -188,23 +201,57 @@ class OracleConnector(Connector):
             raise RuntimeError("connector is not connected")
         cursor = self._client.cursor()
         cursor.execute(sql)
-        names = [description[0] for description in cursor.description or ()]
-
-        def convert(rows) -> pa.Table:
-            return pa.Table.from_pylist([dict(zip(names, row, strict=True)) for row in rows])
-
-        first_rows = cursor.fetchmany(self.fetch_size)
-        first = convert(first_rows) if first_rows else None
+        names = [description[0].lower() for description in cursor.description or ()]
+        described = bool(cursor.description) and all(
+            len(description) > 1 for description in cursor.description
+        )
         schema = (
-            first.schema
-            if first is not None
-            else pa.schema(
+            pa.schema(
                 [
-                    (description[0], _arrow_type(_description_type(description)))
+                    (description[0].lower(), _arrow_type(_description_type(description)))
                     for description in cursor.description or ()
                 ]
             )
+            if described
+            else None
         )
+
+        def convert(rows) -> pa.Table:
+            records = []
+            for row in rows:
+                values = []
+                for index, value in enumerate(row):
+                    field = schema[index] if schema is not None else None
+                    if (
+                        field is not None
+                        and isinstance(value, Decimal)
+                        and pa.types.is_floating(field.type)
+                    ):
+                        value = float(value)
+                    elif (
+                        field is not None
+                        and isinstance(value, float)
+                        and pa.types.is_decimal(field.type)
+                    ):
+                        value = Decimal(str(value))
+                    elif (
+                        field is not None
+                        and isinstance(value, Decimal)
+                        and pa.types.is_integer(field.type)
+                    ):
+                        value = int(value)
+                    values.append(value)
+                records.append(dict(zip(names, values, strict=True)))
+            return pa.Table.from_pylist(records, schema=schema)
+
+        first_rows = cursor.fetchmany(self.fetch_size)
+        first = convert(first_rows) if first_rows else None
+        if schema is None:
+            schema = (
+                first.schema
+                if first is not None
+                else pa.schema([(name, pa.string()) for name in names])
+            )
 
         def batches():
             try:

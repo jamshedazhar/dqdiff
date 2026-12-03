@@ -8,9 +8,10 @@ def _decimal_format(scale: int) -> str:
     integer_digits = 38 - scale
     if integer_digits <= 0:
         return "FM0." + "0" * scale
+    integer_pattern = "9" * (integer_digits - 1) + "0"
     if scale == 0:
-        return "FM" + "9" * integer_digits
-    return "FM" + "9" * integer_digits + "." + "0" * scale
+        return "FM" + integer_pattern
+    return "FM" + integer_pattern + "." + "0" * scale
 
 
 class OracleDialect(DuckDBDialect):
@@ -20,7 +21,7 @@ class OracleDialect(DuckDBDialect):
         return identifier.upper()
 
     def limit_sql(self, sql: str, rows: int) -> str:
-        return f"SELECT * FROM ({sql}) __dqdiff_limit FETCH FIRST {rows} ROWS ONLY"
+        return f'SELECT * FROM ({sql}) "__dqdiff_limit" FETCH FIRST {rows} ROWS ONLY'
 
     def hash(self, expr: str, algorithm: str) -> str:
         if algorithm == "md5":

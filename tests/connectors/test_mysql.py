@@ -20,6 +20,10 @@ def connector(**options):
     )
 
 
+def test_connector_declares_mysql_dialect():
+    assert connector().dialect_name == "mysql"
+
+
 def test_attach_sql_is_read_only():
     sql = connector().attach_sql()
 

@@ -20,6 +20,10 @@ def connector(**options):
     )
 
 
+def test_connector_declares_postgres_dialect():
+    assert connector().dialect_name == "postgres"
+
+
 def test_attach_sql_is_read_only():
     sql = connector().attach_sql()
 

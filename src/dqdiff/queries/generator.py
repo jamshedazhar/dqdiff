@@ -68,14 +68,19 @@ class QueryGenerator:
                 raise MappingValidationError(f"key column is not in the schema: {exc}") from exc
 
         hash_sql = dialect.row_hash(columns, key, algorithm)
+        key_alias = dialect.quote("__key")
+        hash_alias = dialect.quote("__hash")
         if key_columns:
             raw_keys = ", ".join(
                 f"{dialect.quote(column.physical)} AS {dialect.quote(column.name)}"
                 for column in key_columns
             )
-            select = f"{dialect.key_expr(key_columns)} AS __key, {hash_sql} AS __hash, {raw_keys}"
+            select = (
+                f"{dialect.key_expr(key_columns)} AS {key_alias}, "
+                f"{hash_sql} AS {hash_alias}, {raw_keys}"
+            )
         else:
-            select = f"{hash_sql} AS __hash"
+            select = f"{hash_sql} AS {hash_alias}"
 
         sql = f"SELECT {select} FROM {self.relation_sql(ref, dialect)}"
         where = self.where_sql(ref, chunk, dialect, columns)

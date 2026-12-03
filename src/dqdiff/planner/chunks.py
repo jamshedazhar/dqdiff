@@ -72,8 +72,9 @@ def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
         physical = physical_name(columns, column)
         quote_fn = dialect.quote if dialect else quote
         sql = (
-            f"SELECT min({quote_fn(physical)}) AS lo, "
-            f"max({quote_fn(physical)}) AS hi FROM {relation_sql(ref, dialect)}"
+            f"SELECT min({quote_fn(physical)}) AS {quote_fn('lo')}, "
+            f"max({quote_fn(physical)}) AS {quote_fn('hi')} "
+            f"FROM {relation_sql(ref, dialect)}"
         )
         row = fetch(connector, sql)[0]
         if row["lo"] is not None and row["hi"] is not None:
@@ -88,12 +89,17 @@ def distinct_values(refs: list[Ref], column: str) -> list[str]:
     for connector, ref, columns, dialect in refs:
         physical = physical_name(columns, column)
         quote_fn = dialect.quote if dialect else quote
-        rows = fetch(
-            connector,
-            f"SELECT DISTINCT {quote_fn(physical)} AS value FROM {relation_sql(ref, dialect)} "
-            f"WHERE {quote_fn(physical)} IS NOT NULL "
-            f"ORDER BY value LIMIT {MAX_DISTINCT_VALUES + 1}",
+        base = (
+            f"SELECT DISTINCT {quote_fn(physical)} AS {quote_fn('value')} "
+            f"FROM {relation_sql(ref, dialect)} "
+            f"WHERE {quote_fn(physical)} IS NOT NULL ORDER BY {quote_fn('value')}"
         )
+        sql = (
+            dialect.limit_sql(base, MAX_DISTINCT_VALUES + 1)
+            if dialect is not None
+            else f"SELECT * FROM ({base}) AS __dqdiff_limit LIMIT {MAX_DISTINCT_VALUES + 1}"
+        )
+        rows = fetch(connector, sql)
         values.update(str(row["value"]) for row in rows)
     return sorted(values)
 

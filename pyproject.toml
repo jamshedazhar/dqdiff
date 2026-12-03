@@ -80,6 +80,8 @@ where = ["src"]
 addopts = "-m 'not scale'"
 markers = [
   "live: requires real cloud credentials and a live source",
+  "real_db: requires disposable Podman databases",
+  "real_aliyun: requires real Aliyun DLF/MaxCompute credentials",
   "scale: long-running 10M/100M-row validation",
 ]
 
