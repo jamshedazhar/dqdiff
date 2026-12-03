@@ -63,8 +63,14 @@ class QueryGenerator:
         where = self.where_sql(ref, chunk, dialect)
         return f"{sql} WHERE {where}" if where else sql
 
-    def segment_checksum_sql(self, fingerprint_sql: str, dialect: Dialect) -> str | None:
-        checksum = dialect.segment_checksum("__hash")
+    def segment_checksum_sql(
+        self,
+        fingerprint_sql: str,
+        dialect: Dialect,
+        *,
+        keyed: bool = False,
+    ) -> str | None:
+        checksum = dialect.segment_checksum("__hash", "__key" if keyed else None)
         if checksum is None:
             return None
         return (

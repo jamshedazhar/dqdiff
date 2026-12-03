@@ -30,7 +30,7 @@ class StubDialect(Dialect):
     def key_expr(self, columns) -> str:
         return "key"
 
-    def segment_checksum(self, row_hash_sql: str) -> str | None:
+    def segment_checksum(self, row_hash_sql: str, key_sql: str | None = None) -> str | None:
         return None
 
 

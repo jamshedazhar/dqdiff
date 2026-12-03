@@ -118,5 +118,7 @@ class DuckDBDialect(Dialect):
             raise UnsupportedTypeError("key has no columns")
         return self.concat(parts, "||")
 
-    def segment_checksum(self, row_hash_sql: str) -> str | None:
+    def segment_checksum(self, row_hash_sql: str, key_sql: str | None = None) -> str | None:
+        if key_sql is not None:
+            row_hash_sql = f"md5(concat_ws('|', {key_sql}, {row_hash_sql}))"
         return f"sum(('0x' || substr({row_hash_sql}, 1, 9))::BIGINT)"

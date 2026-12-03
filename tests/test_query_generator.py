@@ -67,11 +67,12 @@ def test_segment_checksum_sql():
         ref(), DuckDBDialect(), columns(), ["id"], None, "md5"
     )
 
-    sql = QueryGenerator().segment_checksum_sql(fingerprint, DuckDBDialect())
+    sql = QueryGenerator().segment_checksum_sql(fingerprint, DuckDBDialect(), keyed=True)
 
     assert sql is not None
     assert "count(*)" in sql
     assert "sum(" in sql
+    assert "__key" in sql
 
 
 def test_predicate_literals_are_escaped():
