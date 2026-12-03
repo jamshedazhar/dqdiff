@@ -2,10 +2,11 @@ import pyarrow as pa
 import pytest
 
 from dqdiff.config.models import SourceRef
-from dqdiff.connectors.base import Partition
+from dqdiff.connectors.base import ColumnInfo, Partition
 from dqdiff.connectors.fake import FakeConnector
+from dqdiff.connectors.maxcompute.dialect import MaxComputeDialect
 from dqdiff.errors import ChunkPlanningError
-from dqdiff.planner.chunks import plan_chunks
+from dqdiff.planner.chunks import min_max, plan_chunks, relation_sql
 
 
 def source(table: str = "t") -> SourceRef:
@@ -78,6 +79,28 @@ def test_composite_key_recurses_when_first_column_is_small():
         and chunk.predicates[1].op in {">=", "<=", "<", ">"}
         for chunk in chunks
     )
+
+
+def test_planner_uses_connector_dialect_and_schema():
+    class Recorder(FakeConnector):
+        def __init__(self):
+            super().__init__({"orders": pa.table({"id": [1]})})
+            self.queries = []
+
+        def execute_arrow(self, sql):
+            self.queries.append(sql)
+            return pa.table({"lo": [1], "hi": [10]}).to_reader()
+
+    recorder = Recorder()
+    ref = SourceRef(connection="mc", database="sales", table="orders")
+
+    assert relation_sql(ref, MaxComputeDialect()) == "`sales`.`orders`"
+    assert min_max([(recorder, ref, [ColumnInfo("id", "BIGINT")], MaxComputeDialect())], "id") == (
+        "1",
+        "10",
+    )
+    assert "`sales`.`orders`" in recorder.queries[0]
+    assert "min(`id`)" in recorder.queries[0]
 
 
 def test_chunk_ids_are_unique():

@@ -54,15 +54,19 @@ class DuckDBCatalogBase(Connector):
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         if ref.table is None:
             raise ValueError("table reference is required")
-        rows = self.connection.execute(
-            """
+        query = """
             SELECT column_name, data_type, is_nullable
             FROM duckdb_columns()
             WHERE table_name = ?
-            ORDER BY column_index
-            """,
-            [ref.table],
-        ).fetchall()
+        """
+        params = [ref.table]
+        if ref.database:
+            query += " AND schema_name = ?"
+            params.append(ref.database)
+        if self.catalog_alias:
+            query += " AND database_name = ?"
+            params.append(self.catalog_alias)
+        rows = self.connection.execute(query + " ORDER BY column_index", params).fetchall()
         return [ColumnInfo(name, type_name, bool(nullable)) for name, type_name, nullable in rows]
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:

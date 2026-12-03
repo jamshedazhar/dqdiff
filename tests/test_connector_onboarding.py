@@ -42,6 +42,15 @@ def test_custom_connector_and_dialect_register_without_core_changes():
     assert dialects.get(connector.dialect_name).name == "duckdb"
 
 
+def test_dlf_paimon_alias_resolves_to_paimon():
+    registry = ConnectorRegistry()
+    registry.register("paimon", lambda connection, secrets: CustomConnector({}))
+
+    connector = registry.create(ConnectionConfig(type="dlf_paimon"), {})
+
+    assert isinstance(connector, CustomConnector)
+
+
 def test_load_entry_points_survives_uninstalled_connectors():
     registry = ConnectorRegistry()
 

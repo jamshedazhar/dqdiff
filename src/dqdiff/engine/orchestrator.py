@@ -145,6 +145,8 @@ class Orchestrator:
                 self.config.runtime.max_rows_per_chunk,
                 source_columns=source_columns,
                 destination_columns=destination_columns,
+                source_dialect=source_dialect,
+                destination_dialect=destination_dialect,
             )
             pending = self._prepare_chunks(run_id, table, chunks, resume)
             fingerprinter = FingerprintEngine(

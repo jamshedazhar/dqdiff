@@ -5,11 +5,12 @@ from math import ceil
 
 from dqdiff.config.models import SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.dialects.base import Dialect
 from dqdiff.errors import ChunkPlanningError
 from dqdiff.schema.normalize import physical_name
 
 MAX_DISTINCT_VALUES = 100
-Ref = tuple[Connector, SourceRef, Sequence[ColumnInfo] | None]
+Ref = tuple[Connector, SourceRef, Sequence[ColumnInfo] | None, Dialect | None]
 
 
 @dataclass(frozen=True)
@@ -30,12 +31,14 @@ def quote(identifier: str) -> str:
     return '"' + identifier.replace('"', '""') + '"'
 
 
-def relation_sql(ref: SourceRef) -> str:
+def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
     if ref.query is not None:
         return f"({ref.query})"
     if ref.table is None:
         raise ChunkPlanningError("table or query is required")
-    return quote(ref.table)
+    quote_fn = dialect.quote if dialect else quote
+    parts = [ref.database, ref.table] if ref.database else [ref.table]
+    return ".".join(quote_fn(part) for part in parts)
 
 
 def fetch(connector: Connector, sql: str) -> list[dict]:
@@ -44,11 +47,12 @@ def fetch(connector: Connector, sql: str) -> list[dict]:
 
 def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
     values = []
-    for connector, ref, columns in refs:
+    for connector, ref, columns, dialect in refs:
         physical = physical_name(columns, column)
+        quote_fn = dialect.quote if dialect else quote
         sql = (
-            f"SELECT min({quote(physical)}) AS lo, "
-            f"max({quote(physical)}) AS hi FROM {relation_sql(ref)}"
+            f"SELECT min({quote_fn(physical)}) AS lo, "
+            f"max({quote_fn(physical)}) AS hi FROM {relation_sql(ref, dialect)}"
         )
         row = fetch(connector, sql)[0]
         if row["lo"] is not None and row["hi"] is not None:
@@ -60,12 +64,13 @@ def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
 
 def distinct_values(refs: list[Ref], column: str) -> list[str]:
     values = set()
-    for connector, ref, columns in refs:
+    for connector, ref, columns, dialect in refs:
         physical = physical_name(columns, column)
+        quote_fn = dialect.quote if dialect else quote
         rows = fetch(
             connector,
-            f"SELECT DISTINCT {quote(physical)} AS value FROM {relation_sql(ref)} "
-            f"WHERE {quote(physical)} IS NOT NULL "
+            f"SELECT DISTINCT {quote_fn(physical)} AS value FROM {relation_sql(ref, dialect)} "
+            f"WHERE {quote_fn(physical)} IS NOT NULL "
             f"ORDER BY value LIMIT {MAX_DISTINCT_VALUES + 1}",
         )
         values.update(str(row["value"]) for row in rows)
@@ -156,14 +161,16 @@ def plan_chunks(
     max_rows: int,
     source_columns: Sequence[ColumnInfo] | None = None,
     destination_columns: Sequence[ColumnInfo] | None = None,
+    source_dialect: Dialect | None = None,
+    destination_dialect: Dialect | None = None,
 ) -> list[Chunk]:
     refs = [
-        (source_connector, source, source_columns),
-        (destination_connector, destination, destination_columns),
+        (source_connector, source, source_columns, source_dialect),
+        (destination_connector, destination, destination_columns, destination_dialect),
     ]
     partitions = {
         partition_predicates(partition): partition
-        for connector, ref, _ in refs
+        for connector, ref, _, _ in refs
         for partition in connector.list_partitions(ref)
     }
     if partitions:
@@ -181,7 +188,7 @@ def plan_chunks(
 
     estimates = [
         estimate
-        for connector, ref, _ in refs
+        for connector, ref, _, _ in refs
         if (estimate := connector.estimate_rows(ref)) is not None
     ]
     if not estimates:

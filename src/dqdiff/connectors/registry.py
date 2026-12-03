@@ -15,8 +15,9 @@ class ConnectorRegistry:
         self._factories[connector_type] = factory
 
     def create(self, connection: ConnectionConfig, secrets: dict[str, str]) -> Connector:
+        connector_type = CONNECTOR_ALIASES.get(connection.type, connection.type)
         try:
-            factory = self._factories[connection.type]
+            factory = self._factories[connector_type]
         except KeyError as exc:
             raise KeyError(f"unknown connector type: {connection.type}") from exc
         return factory(connection, secrets)
