@@ -19,3 +19,16 @@ class ConnectorRegistry:
         except KeyError as exc:
             raise KeyError(f"unknown connector type: {connection.type}") from exc
         return factory(connection, secrets)
+
+    def load_entry_points(self) -> None:
+        from importlib.metadata import entry_points
+
+        for entry in entry_points(group="dqdiff.connectors"):
+            try:
+                connector_class = entry.load()
+            except Exception:
+                continue
+            self.register(
+                entry.name,
+                lambda connection, secrets, cls=connector_class: cls(connection, secrets),
+            )

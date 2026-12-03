@@ -18,3 +18,13 @@ class DialectRegistry:
         except KeyError as exc:
             raise KeyError(f"unknown dialect: {name}") from exc
         return factory()
+
+    def load_entry_points(self) -> None:
+        from importlib.metadata import entry_points
+
+        for entry in entry_points(group="dqdiff.dialects"):
+            try:
+                dialect_class = entry.load()
+            except Exception:
+                continue
+            self.register(entry.name, dialect_class)
