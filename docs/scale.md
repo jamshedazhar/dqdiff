@@ -45,6 +45,6 @@ These are synthetic local tables; network egress, cloud SQL latency, and connect
 
 ## Hash parity
 
-`tests/fixtures/hash_parity.json` covers NULL vs empty string, trailing spaces, Unicode, decimal scale, microsecond timestamps, negative zero, binary values, type-tag collisions, and a 50-column wide row. `tests/hash_parity.py` checks each case against the independent Python reference in `tests/hash_reference.py` through DuckDB.
+`tests/fixtures/hash_parity.json` covers NULL vs empty string, trailing spaces, Unicode, decimal scale, microsecond timestamps, negative zero, binary values, type-tag collisions, and a 50-column wide row. `tests/test_hash_parity.py` checks each case against the independent Python reference in `tests/hash_reference.py` through DuckDB.
 
 The other dialects are validated by template contract tests (type tags, NULL envelope, canonical casts, MD5 call shape) and by opt-in live parity tests. Cross-engine parity is not proven until those live tests run against the same fixture on every engine.

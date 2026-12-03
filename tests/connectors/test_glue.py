@@ -1,5 +1,8 @@
+import os
+
 import duckdb
 import pyarrow as pa
+import pytest
 
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
@@ -40,6 +43,37 @@ def test_glue_iceberg_attach_and_dialect():
     assert "ENDPOINT_TYPE 'glue'" in sql
     assert "READ_ONLY true" in sql
     assert "123" in sql
+
+
+@pytest.mark.live
+@pytest.mark.skipif(not os.environ.get("DQDIFF_GLUE_LIVE"), reason="requires AWS credentials")
+def test_live_glue_hive_attach():
+    connector = GlueHiveConnector(
+        ConnectionConfig(
+            type="glue_hive",
+            options={"region": os.environ.get("AWS_REGION", "us-east-1")},
+        ),
+        {},
+    )
+    connector.connect()
+    connector.close()
+
+
+@pytest.mark.live
+@pytest.mark.skipif(not os.environ.get("DQDIFF_GLUE_LIVE"), reason="requires AWS credentials")
+def test_live_glue_iceberg_attach():
+    connector = GlueIcebergConnector(
+        ConnectionConfig(
+            type="glue_iceberg",
+            options={
+                "region": os.environ.get("AWS_REGION", "us-east-1"),
+                "account_id": os.environ.get("DQDIFF_GLUE_ACCOUNT_ID", ""),
+            },
+        ),
+        {},
+    )
+    connector.connect()
+    connector.close()
 
 
 def test_duckdb_catalog_reads_and_scans():
