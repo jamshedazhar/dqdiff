@@ -1,0 +1,40 @@
+import datetime as dt
+from collections.abc import Callable, Sequence
+
+import pyarrow as pa
+
+
+def sql_value(value: object) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (dt.date, dt.time, dt.datetime)):
+        return "'" + value.isoformat(sep=" ") + "'"
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def batched_in_scan(
+    execute: Callable[[str], pa.RecordBatchReader],
+    table_sql: str,
+    key_columns: Sequence[str],
+    keys: pa.Table,
+    columns: Sequence[str],
+    quote: Callable[[str], str],
+    batch_size: int = 1_000,
+) -> pa.RecordBatchReader:
+    projection = ", ".join(quote(column) for column in columns) or "*"
+    key_sql = ", ".join(quote(column) for column in key_columns)
+    if keys.num_rows == 0:
+        return execute(f"SELECT {projection} FROM {table_sql} WHERE 1 = 0")
+    tables = []
+    for offset in range(0, keys.num_rows, batch_size):
+        rows = keys.slice(offset, batch_size).to_pylist()
+        values = ", ".join(
+            "(" + ", ".join(sql_value(row[column]) for column in key_columns) + ")" for row in rows
+        )
+        sql = f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})"
+        tables.append(execute(sql).read_all())
+    return pa.concat_tables(tables).to_reader()

@@ -1,0 +1,57 @@
+from collections.abc import Sequence
+
+from dqdiff.connectors.base import ColumnInfo
+from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
+
+UTF8 = "Latin1_General_100_CI_AS_SC_UTF8"
+
+
+class MSSQLDialect(DuckDBDialect):
+    name = "tsql"
+
+    def quote(self, identifier: str) -> str:
+        return "[" + identifier.replace("]", "]]") + "]"
+
+    def hash(self, expr: str, algorithm: str) -> str:
+        if algorithm == "md5":
+            return f"LOWER(CONVERT(VARCHAR(32), HASHBYTES('MD5', {expr}), 2))"
+        if algorithm == "sha256":
+            return f"LOWER(CONVERT(VARCHAR(64), HASHBYTES('SHA2_256', {expr}), 2))"
+        raise ValueError(f"unsupported hash algorithm: {algorithm}")
+
+    def concat(self, parts: Sequence[str], separator: str) -> str:
+        values = f", '{separator}', ".join(parts)
+        return f"CONCAT({values})"
+
+    def _value(self, expr: str, column: ColumnInfo) -> str:
+        tag = _type_tag(column)
+        if tag == "i64":
+            return f"CONVERT(VARCHAR(40), CAST({expr} AS BIGINT))"
+        if tag == "dec":
+            return f"CONVERT(VARCHAR(50), CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})))"
+        if tag == "f64":
+            return f"CONVERT(VARCHAR(50), CAST({expr} AS FLOAT), 3)"
+        if tag == "date":
+            return f"CONVERT(VARCHAR(10), {expr}, 23)"
+        if tag == "ts":
+            return f"FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', 'en-US')"
+        if tag == "bool":
+            return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
+        if tag == "bin":
+            return f"LOWER(CONVERT(VARCHAR(MAX), {expr}, 2))"
+        return f"CONVERT(VARCHAR(MAX), {expr}) COLLATE {UTF8}"
+
+    def key_expr(self, columns: Sequence[ColumnInfo]) -> str:
+        parts = []
+        for column in columns:
+            expr = self.quote(column.physical)
+            tag = _type_tag(column)
+            value = self._value(expr, column)
+            parts.append(
+                f"CASE WHEN {expr} IS NULL THEN 'N|{tag}' "
+                f"ELSE CONCAT('V|{tag}|', LEN({value} + 'x') - 1, ':', {value}) END"
+            )
+        return self.concat(parts, "||")
+
+    def segment_checksum(self, row_hash_sql: str, key_sql: str | None = None) -> str | None:
+        return None
