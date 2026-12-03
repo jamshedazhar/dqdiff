@@ -82,6 +82,46 @@ def test_omitted_key_selects_keyless_mode(tmp_path):
     assert config.tables[0].effective_mode == "keyless"
 
 
+def test_table_defaults_fill_source_mode_and_compare(tmp_path):
+    text = """
+    connections:
+      glue: {type: glue_hive}
+      mc: {type: maxcompute}
+    defaults:
+      source: glue
+      mode: schema_only
+      compare: {require_matching_columns: false}
+    tables:
+      - name: orders
+        destination: {connection: mc, database: sales, table: orders}
+    """
+
+    config = load_mapping(write_mapping(tmp_path, text))
+
+    table = config.tables[0]
+    assert table.source.connection == "glue"
+    assert table.source.database == "sales"
+    assert table.source.table == "orders"
+    assert table.mode == "schema_only"
+    assert table.compare.require_matching_columns is False
+
+
+def test_default_source_rejects_query_destination(tmp_path):
+    text = """
+    connections:
+      glue: {type: glue_hive}
+      mc: {type: maxcompute}
+    defaults:
+      source: glue
+    tables:
+      - name: orders
+        destination: {connection: mc, query: "SELECT * FROM orders"}
+    """
+
+    with pytest.raises(MappingValidationError, match="explicit source"):
+        load_mapping(write_mapping(tmp_path, text))
+
+
 def test_rejects_memory_limit_above_half_of_ram(tmp_path):
     text = BASE.replace("temp_dir: .tmp", "temp_dir: .tmp\n  duckdb_memory_limit: 60%")
 
