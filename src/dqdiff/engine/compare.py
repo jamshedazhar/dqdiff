@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
-from math import ceil
 
 import pyarrow as pa
 
@@ -68,8 +68,8 @@ def _diff_options(options: CompareOptions) -> list[str]:
     params = []
     if not options.require_matching_columns:
         params.append("require_matching_columns := false")
-    if options.upcast_types:
-        params.append("upcast_types := true")
+        if options.upcast_types:
+            params.append("upcast_types := true")
     if options.numeric_tolerance is not None:
         params.append(f"numeric_tolerance := {options.numeric_tolerance!r}")
     if options.timestamp_precision:
@@ -120,6 +120,20 @@ class DuckDiffEngine(DiffEngine):
         return DiffSummary(*(int(value) for value in row))
 
 
+def _batches(
+    different_keys: pa.Table | pa.RecordBatchReader,
+    batch_size: int,
+) -> Iterator[pa.Table]:
+    if isinstance(different_keys, pa.RecordBatchReader):
+        for batch in different_keys:
+            table = pa.Table.from_batches([batch])
+            for offset in range(0, table.num_rows, batch_size):
+                yield table.slice(offset, batch_size)
+        return
+    for offset in range(0, different_keys.num_rows, batch_size):
+        yield different_keys.slice(offset, batch_size)
+
+
 class Drilldown:
     def __init__(
         self,
@@ -143,13 +157,10 @@ class Drilldown:
         destination_connector: Connector,
         columns: list[ColumnInfo],
         key: list[str],
-        different_keys: pa.Table,
+        different_keys: pa.Table | pa.RecordBatchReader,
         options: CompareOptions,
         destination_columns: list[ColumnInfo] | None = None,
     ) -> DrilldownResult:
-        if different_keys.num_rows == 0:
-            return DrilldownResult()
-
         destination_columns = destination_columns or columns
         source_key_names = [c.name for c in columns if c.name in set(key)]
         target_key_names = [c.name for c in destination_columns if c.name in set(key)]
@@ -157,10 +168,12 @@ class Drilldown:
         target_keys = [c.physical for c in destination_columns if c.name in set(key)]
         source_projection = [column.physical for column in columns]
         target_projection = [column.physical for column in destination_columns]
-        totals = DrilldownResult(batches=ceil(different_keys.num_rows / self.batch_size))
+        totals = DrilldownResult()
         connection = self.session.connection
-        for offset in range(0, different_keys.num_rows, self.batch_size):
-            batch = different_keys.slice(offset, self.batch_size)
+        for batch in _batches(different_keys, self.batch_size):
+            if batch.num_rows == 0:
+                continue
+            batches = totals.batches + 1
             raw_keys = batch.drop(["__key"])
             source_key_table = raw_keys.select(source_key_names).rename_columns(source_keys)
             target_key_table = raw_keys.select(target_key_names).rename_columns(target_keys)
@@ -203,7 +216,7 @@ class Drilldown:
                     different=totals.different + summary.different,
                     left_only=totals.left_only + summary.left_only,
                     right_only=totals.right_only + summary.right_only,
-                    batches=totals.batches,
+                    batches=batches,
                 )
             finally:
                 for name in views:

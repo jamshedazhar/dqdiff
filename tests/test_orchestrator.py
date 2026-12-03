@@ -97,6 +97,21 @@ def test_clean_table(tmp_path):
     session.close()
 
 
+def test_exact_mode_drills_clean_chunks(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1, 2], "name": ["a", "b"]},
+        {"id": [1, 2], "name": ["a", "b"]},
+        mode="exact",
+    )
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "mismatch", report.tables[0].error
+    assert len(diff.calls) == 1
+    state.close()
+    session.close()
+
+
 def test_mismatch_drills_down(tmp_path):
     orchestrator, state, session, diff = build(
         tmp_path,

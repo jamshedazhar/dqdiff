@@ -1,7 +1,7 @@
 import hashlib
 import json
 import secrets as pysecrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import psutil
 
@@ -230,9 +230,10 @@ class Orchestrator:
                     self.config.runtime.hash_function,
                     destination_dialect=destination_dialect,
                     destination_columns=destination_active,
+                    exact=table.effective_mode == "exact",
                 )
                 counts = _counts(result)
-                if result.status == "mismatch" and table.key and result.different_keys is not None:
+                if table.key and result.different_keys is not None:
                     drill = Drilldown(self.session, staging, self.diff_engine, self.generator).run(
                         table.source,
                         source_connector,
@@ -244,7 +245,17 @@ class Orchestrator:
                         drill_options,
                         destination_columns=destination_drill,
                     )
-                    counts["different"] = drill.different
+                    if table.effective_mode == "exact":
+                        counts.update(
+                            identical=drill.identical,
+                            different=drill.different,
+                            left_only=drill.left_only,
+                            right_only=drill.right_only,
+                        )
+                        if drill.different or drill.left_only or drill.right_only:
+                            result = replace(result, status="mismatch")
+                    elif not result.different_keys_truncated:
+                        counts["different"] = drill.different
                 self.state.set_chunk_status(
                     run_id, table.name, chunk.id, result.status, counts=counts
                 )

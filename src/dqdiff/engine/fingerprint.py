@@ -22,6 +22,7 @@ class ChunkFingerprint:
     left_only: int = 0
     right_only: int = 0
     different_keys: pa.Table | None = None
+    different_keys_truncated: bool = False
     duplicate_keys: int = 0
     keyless: bool = False
 
@@ -49,12 +50,14 @@ class FingerprintEngine:
         session: DuckDBSession,
         guard: MemoryGuard | None = None,
         segment_prepass: bool = True,
+        max_different_keys: int = 100_000,
     ) -> None:
         self.generator = generator
         self.staging = staging
         self.session = session
         self.guard = guard
         self.segment_prepass = segment_prepass
+        self.max_different_keys = max_different_keys
 
     def run(
         self,
@@ -69,6 +72,7 @@ class FingerprintEngine:
         algorithm: str,
         destination_dialect: Dialect | None = None,
         destination_columns: list[ColumnInfo] | None = None,
+        exact: bool = False,
     ) -> ChunkFingerprint:
         keyed = key is not None
         destination_dialect = destination_dialect or dialect
@@ -85,7 +89,7 @@ class FingerprintEngine:
         right_segment = self.generator.segment_checksum_sql(
             right_sql, destination_dialect, keyed=keyed
         )
-        if self.segment_prepass and left_segment and right_segment:
+        if self.segment_prepass and not exact and left_segment and right_segment:
             left = _segment(source_connector, left_segment)
             right = _segment(destination_connector, right_segment)
             if left is not None and left == right and left[0] == left[1] and right[0] == right[1]:
@@ -130,13 +134,22 @@ class FingerprintEngine:
                 ).fetchall()
                 counts = {status: int(count) for status, count in rows}
                 different = counts.get("different", 0)
+                raw_keys = ", ".join(f'"{column}"' for column in key or ())
                 different_keys = None
-                if different:
-                    raw_keys = ", ".join(f'"{column}"' for column in key or ())
+                truncated = False
+                if exact:
+                    different_keys = connection.sql(
+                        f"SELECT __key, {raw_keys} FROM fp_left "
+                        f"UNION SELECT __key, {raw_keys} FROM fp_right"
+                    ).to_arrow_table()
+                elif different:
                     different_keys = connection.sql(
                         f"SELECT __key, {raw_keys} FROM ({compare}) AS c "
-                        f"WHERE __status = 'different'"
+                        f"WHERE __status = 'different' LIMIT {self.max_different_keys + 1}"
                     ).to_arrow_table()
+                    truncated = different_keys.num_rows > self.max_different_keys
+                    if truncated:
+                        different_keys = different_keys.slice(0, self.max_different_keys)
                 status = (
                     "mismatch"
                     if different or counts.get("left_only") or counts.get("right_only")
@@ -151,6 +164,7 @@ class FingerprintEngine:
                     left_only=counts.get("left_only", 0),
                     right_only=counts.get("right_only", 0),
                     different_keys=different_keys,
+                    different_keys_truncated=truncated,
                 )
 
             compare = self.generator.keyless_compare_sql("fp_left", "fp_right")

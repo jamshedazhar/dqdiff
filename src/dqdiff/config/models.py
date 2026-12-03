@@ -40,7 +40,7 @@ class CompareOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     require_matching_columns: bool = True
-    upcast_types: bool = True
+    upcast_types: bool = False
     numeric_tolerance: float | None = None
     timestamp_precision: str | None = None
     null_equals_empty: bool = False

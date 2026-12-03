@@ -82,13 +82,22 @@ def test_diff_options_forward_compare_contract():
 
     params = _diff_options(options)
 
-    assert "upcast_types := true" in params
+    assert "upcast_types := true" not in params
     assert "numeric_tolerance := 0.01" in params
     assert "timestamp_precision := 'millisecond'" in params
     assert "null_equals_empty := true" in params
     assert "columns := ['amount']" in params
     assert "ignore := ['ingest_ts']" in params
     assert "context := ['order_id']" in params
+
+
+def test_upcast_types_requires_matching_columns_to_be_off():
+    options = CompareOptions(require_matching_columns=False, upcast_types=True)
+
+    params = _diff_options(options)
+
+    assert "require_matching_columns := false" in params
+    assert "upcast_types := true" in params
 
 
 def test_drilldown_handles_no_keys(tmp_path):
