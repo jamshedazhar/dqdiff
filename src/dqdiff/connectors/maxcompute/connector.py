@@ -8,6 +8,35 @@ from dqdiff.connectors.query import columns_from_query, query_table_sql
 from dqdiff.connectors.shared import batched_in_scan
 
 
+def _arrow_schema(schema: object) -> pa.Schema:
+    fields = []
+    for column in getattr(schema, "columns", ()):
+        type_name = str(column.type).upper()
+        if type_name.startswith("DECIMAL("):
+            precision, scale = type_name[8:-1].split(",")
+            arrow_type = pa.decimal128(int(precision), int(scale))
+        elif type_name in {"BIGINT", "INT"}:
+            arrow_type = pa.int64()
+        elif type_name in {"SMALLINT", "TINYINT"}:
+            arrow_type = pa.int32()
+        elif type_name in {"DOUBLE", "FLOAT"}:
+            arrow_type = pa.float64()
+        elif type_name in {"BOOLEAN", "BOOL"}:
+            arrow_type = pa.bool_()
+        elif type_name == "DATETIME":
+            arrow_type = pa.timestamp("ms")
+        elif type_name.startswith("TIMESTAMP"):
+            arrow_type = pa.timestamp("us")
+        elif type_name == "DATE":
+            arrow_type = pa.date32()
+        elif type_name == "BINARY":
+            arrow_type = pa.binary()
+        else:
+            arrow_type = pa.string()
+        fields.append((column.name, arrow_type))
+    return pa.schema(fields)
+
+
 def _arrow_batches(value: object) -> list[pa.RecordBatch]:
     if isinstance(value, pa.RecordBatch):
         return [value]
@@ -40,12 +69,13 @@ class MaxComputeConnector(Connector):
         access_key = self.secrets.get("access_key_secret")
         self._client = odps.ODPS(
             access_id=access_id,
-            access_key=access_key,
+            secret_access_key=access_key,
             project=self.config.options.get("project"),
             endpoint=self.config.options.get("endpoint"),
         )
         options.tunnel.use_instance_tunnel = True
         options.tunnel.limit_instance_tunnel = False
+        options.local_timezone = False
 
     def close(self) -> None:
         self._client = None
@@ -56,9 +86,15 @@ class MaxComputeConnector(Connector):
         if ref.query is not None:
             return columns_from_query(self, ref)
         table = self._client.get_table(ref.table)
+        schema = getattr(table, "table_schema", None) or table.schema
         return [
-            ColumnInfo(column.name, str(column.type), getattr(column, "nullable", True))
-            for column in table.schema.columns
+            ColumnInfo(
+                column.name,
+                str(column.type),
+                getattr(column, "nullable", True),
+                native_type=str(column.type),
+            )
+            for column in schema.columns
         ]
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
@@ -76,14 +112,18 @@ class MaxComputeConnector(Connector):
         try:
             first = next(iterator)
         except StopIteration:
-            reader.close()
+            closer = getattr(reader, "close", None)
+            if closer is not None:
+                closer()
             schema = getattr(reader, "schema", None)
-            if schema is None:
-                return pa.table({}).to_reader()
+            if not isinstance(schema, pa.Schema):
+                schema = _arrow_schema(schema)
             return pa.Table.from_batches([], schema=schema).to_reader()
 
         first_batches = _arrow_batches(first)
         schema = first_batches[0].schema if first_batches else getattr(reader, "schema", None)
+        if not isinstance(schema, pa.Schema):
+            schema = None
 
         def batches():
             try:
@@ -91,7 +131,9 @@ class MaxComputeConnector(Connector):
                 for item in iterator:
                     yield from _arrow_batches(item)
             finally:
-                reader.close()
+                closer = getattr(reader, "close", None)
+                if closer is not None:
+                    closer()
 
         if schema is None:
             batches_list = list(batches())

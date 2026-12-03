@@ -14,6 +14,7 @@ class ColumnInfo:
     type_name: str
     nullable: bool = True
     physical_name: str | None = None
+    native_type: str | None = None
 
     @property
     def physical(self) -> str:

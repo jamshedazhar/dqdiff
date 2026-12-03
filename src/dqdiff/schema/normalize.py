@@ -57,6 +57,7 @@ class LogicalColumn:
     nullable: bool = True
     physical_name: str | None = None
     source_name: str | None = None
+    native_type: str | None = None
 
     @property
     def physical(self) -> str:
@@ -122,6 +123,7 @@ def normalize_columns(
             nullable=column.nullable,
             physical_name=column.physical,
             source_name=column.name,
+            native_type=column.native_type,
         )
         for column in columns
     ]

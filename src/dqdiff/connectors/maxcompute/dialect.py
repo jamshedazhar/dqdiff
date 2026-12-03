@@ -46,13 +46,17 @@ class MaxComputeDialect(DuckDBDialect):
     def _value(self, expr: str, column: ColumnInfo) -> str:
         tag = _type_tag(column)
         if tag == "dec":
-            return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS STRING)"
+            scale = _decimal_scale(column)
+            return f"REPLACE(FORMAT_NUMBER(CAST({expr} AS DECIMAL(38, {scale})), {scale}), ',', '')"
         if tag == "f64":
             return self._float_text(expr)
         if tag == "date":
             return f"DATE_FORMAT({expr}, 'yyyy-MM-dd')"
         if tag == "ts":
-            return f"TO_CHAR({expr}, '%Y-%m-%d %H:%M:%E6S', 'UTC')"
+            fmt = "'%Y-%m-%d %H:%M:%E6S'"
+            if (getattr(column, "native_type", "") or "").lower() == "datetime":
+                return f"TO_CHAR({expr}, {fmt})"
+            return f"TO_CHAR({expr}, {fmt}, 'UTC')"
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":
