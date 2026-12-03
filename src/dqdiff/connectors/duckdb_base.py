@@ -6,6 +6,7 @@ import pyarrow as pa
 
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.query import columns_from_query
 
 
 def quote(identifier: str) -> str:
@@ -52,6 +53,8 @@ class DuckDBCatalogBase(Connector):
             self._connection = None
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
+        if ref.query is not None:
+            return columns_from_query(self, ref)
         if ref.table is None:
             raise ValueError("table reference is required")
         query = """
@@ -85,11 +88,15 @@ class DuckDBCatalogBase(Connector):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
         self.connection.register("keys", keys)
-        relation = ".".join(
-            quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
+        relation = (
+            f"({ref.query})"
+            if ref.query is not None
+            else ".".join(
+                quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
+            )
         )
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
         join = " AND ".join(

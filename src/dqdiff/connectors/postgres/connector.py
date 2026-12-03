@@ -5,6 +5,7 @@ import pyarrow as pa
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase, quote
+from dqdiff.connectors.query import query_table_sql
 from dqdiff.connectors.shared import batched_in_scan
 
 
@@ -68,11 +69,14 @@ class PostgresConnector(DuckDBCatalogBase):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
-        schema = ref.database or self.config.options.get("schema")
-        parts = ([schema] if schema else []) + [ref.table]
-        table = ".".join(quote(part) for part in parts)
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
+        if ref.query is not None:
+            table = query_table_sql(ref)
+        else:
+            schema = ref.database or self.config.options.get("schema")
+            parts = ([schema] if schema else []) + [ref.table]
+            table = ".".join(quote(part) for part in parts)
         return batched_in_scan(
             self._scan_sql,
             table,

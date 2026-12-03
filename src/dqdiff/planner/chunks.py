@@ -50,7 +50,7 @@ def quote(identifier: str) -> str:
 
 def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
     if ref.query is not None:
-        return f"({ref.query})"
+        return f"({ref.query}) AS __dqdiff_relation"
     if ref.table is None:
         raise ChunkPlanningError("table or query is required")
     quote_fn = dialect.quote if dialect else quote

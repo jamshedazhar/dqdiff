@@ -4,10 +4,15 @@ import pyarrow as pa
 
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.query import columns_from_query, query_table_sql
 
 
-def literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+def literal(value: object) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    return "'" + str(value).replace("'", "''") + "'"
 
 
 class MaxComputeConnector(Connector):
@@ -39,6 +44,8 @@ class MaxComputeConnector(Connector):
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         if self._client is None:
             raise RuntimeError("connector is not connected")
+        if ref.query is not None:
+            return columns_from_query(self, ref)
         table = self._client.get_table(ref.table)
         return [
             ColumnInfo(column.name, str(column.type), getattr(column, "nullable", True))
@@ -57,7 +64,11 @@ class MaxComputeConnector(Connector):
         instance = self._client.execute_sql(sql)
         reader = instance.open_reader(tunnel=True, limit=False, arrow=True)
         try:
-            return pa.Table.from_batches(list(reader)).to_reader()
+            batches = list(reader)
+            schema = getattr(reader, "schema", None)
+            if not batches and schema is not None:
+                return pa.Table.from_batches([], schema=schema).to_reader()
+            return pa.Table.from_batches(batches).to_reader()
         finally:
             reader.close()
 
@@ -68,14 +79,14 @@ class MaxComputeConnector(Connector):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
+        relation = query_table_sql(ref) if ref.query is not None else f"`{ref.table}`"
         projection = ", ".join(f"`{column}`" for column in columns)
         key_sql = ", ".join(f"`{column}`" for column in key_columns)
         rows = keys.to_pylist()
         values = ", ".join(
-            "(" + ", ".join(literal(str(row[column])) for column in key_columns) + ")"
-            for row in rows
+            "(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in rows
         )
-        sql = f"SELECT {projection} FROM `{ref.table}` WHERE ({key_sql}) IN ({values})"
+        sql = f"SELECT {projection} FROM {relation} WHERE ({key_sql}) IN ({values})"
         return self.execute_arrow(sql)

@@ -5,10 +5,15 @@ import pyarrow as pa
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
 from dqdiff.connectors.paimon.submit_query import PaimonSubmitQueryExecutor, QueryStatus
+from dqdiff.connectors.query import columns_from_query, query_table_sql
 from dqdiff.errors import DqdiffError
 
 
 def literal(value: object) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "1" if value else "0"
     return "'" + str(value).replace("'", "''") + "'"
 
 
@@ -129,6 +134,8 @@ class PaimonConnector(Connector):
         return ".".join(f'"{part}"' for part in parts if part)
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
+        if ref.query is not None:
+            return columns_from_query(self, ref)
         table = self.execute_arrow(f"SELECT * FROM {self._table_ref(ref)} LIMIT 0").read_all()
         return [ColumnInfo(field.name, str(field.type), field.nullable) for field in table.schema]
 
@@ -152,8 +159,9 @@ class PaimonConnector(Connector):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
+        relation = query_table_sql(ref) if ref.query is not None else self._table_ref(ref)
         projection = ", ".join(f'"{column}"' for column in columns) or "*"
         key_sql = ", ".join(f'"{column}"' for column in key_columns)
         values = ", ".join(
@@ -161,5 +169,5 @@ class PaimonConnector(Connector):
             for row in keys.to_pylist()
         )
         return self.execute_arrow(
-            f"SELECT {projection} FROM {self._table_ref(ref)} WHERE ({key_sql}) IN ({values})"
+            f"SELECT {projection} FROM {relation} WHERE ({key_sql}) IN ({values})"
         )

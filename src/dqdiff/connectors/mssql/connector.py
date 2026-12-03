@@ -5,6 +5,7 @@ import pyarrow as pa
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
+from dqdiff.connectors.query import query_table_sql
 from dqdiff.connectors.shared import batched_in_scan
 
 
@@ -84,10 +85,14 @@ class MSSQLConnector(DuckDBCatalogBase):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
-        table = ".".join(
-            tsql_quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
+        table = (
+            query_table_sql(ref)
+            if ref.query is not None
+            else ".".join(
+                tsql_quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
+            )
         )
         return batched_in_scan(
             self._scan_sql,

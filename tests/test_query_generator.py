@@ -35,7 +35,7 @@ def test_fingerprint_sql_wraps_query_source():
 
     sql = QueryGenerator().fingerprint_sql(source, DuckDBDialect(), columns(), ["id"], None, "md5")
 
-    assert "(SELECT * FROM raw.orders)" in sql
+    assert "(SELECT * FROM raw.orders) AS __dqdiff_relation" in sql
 
 
 def test_keyless_fingerprint_has_no_key():

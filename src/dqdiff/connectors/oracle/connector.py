@@ -5,6 +5,7 @@ import pyarrow as pa
 
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.query import query_schema_sql, query_table_sql
 from dqdiff.connectors.shared import batched_in_scan
 
 
@@ -24,6 +25,29 @@ def literal(value: object) -> str:
     if isinstance(value, dt.date):
         return "DATE '" + value.isoformat() + "'"
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _description_type(description: object) -> str:
+    import oracledb
+
+    code = description[1]  # type: ignore[index]
+    if code == oracledb.DB_TYPE_NUMBER:
+        return "NUMBER"
+    if code == oracledb.DB_TYPE_DATE:
+        return "DATE"
+    if code in {
+        getattr(oracledb, "DB_TYPE_TIMESTAMP", None),
+        getattr(oracledb, "DB_TYPE_TIMESTAMP_TZ", None),
+        getattr(oracledb, "DB_TYPE_TIMESTAMP_LTZ", None),
+    }:
+        return "TIMESTAMP"
+    if code == oracledb.DB_TYPE_BINARY_DOUBLE:
+        return "BINARY_DOUBLE"
+    if code == oracledb.DB_TYPE_BINARY_FLOAT:
+        return "BINARY_FLOAT"
+    if code == oracledb.DB_TYPE_BLOB:
+        return "BLOB"
+    return "VARCHAR"
 
 
 def oracle_type(data_type: str, precision: int | None, scale: int | None) -> str:
@@ -88,6 +112,20 @@ class OracleConnector(Connector):
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         if self._client is None:
             raise RuntimeError("connector is not connected")
+        if ref.query is not None:
+            cursor = self._client.cursor()
+            try:
+                cursor.execute(query_schema_sql(ref, as_keyword=False))
+                return [
+                    ColumnInfo(
+                        description[0],
+                        _description_type(description),
+                        True,
+                    )
+                    for description in cursor.description or ()
+                ]
+            finally:
+                cursor.close()
         cursor = self._client.cursor()
         try:
             cursor.execute(
@@ -140,10 +178,13 @@ class OracleConnector(Connector):
         keys: pa.Table,
         columns: Sequence[str],
     ) -> pa.RecordBatchReader:
-        if ref.table is None:
-            raise ValueError("table reference is required")
-        names = [self._owner(ref), ref.table]
-        table = ".".join(quote(name) for name in names)
+        if ref.table is None and ref.query is None:
+            raise ValueError("table or query reference is required")
+        if ref.query is not None:
+            table = query_table_sql(ref, as_keyword=False)
+        else:
+            names = [self._owner(ref), ref.table]
+            table = ".".join(quote(name) for name in names)
         return batched_in_scan(
             self.execute_arrow,
             table,

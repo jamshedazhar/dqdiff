@@ -15,7 +15,7 @@ def sql_literal(value: str) -> str:
 class QueryGenerator:
     def relation_sql(self, ref: SourceRef, dialect: Dialect) -> str:
         if ref.query is not None:
-            return f"({ref.query})"
+            return f"({ref.query}) AS __dqdiff_relation"
         if ref.table is None:
             raise MappingValidationError("table or query is required")
         parts = [ref.database, ref.table] if ref.database else [ref.table]
