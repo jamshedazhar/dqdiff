@@ -1,0 +1,120 @@
+from collections.abc import Sequence
+
+from dqdiff.config.models import SourceRef
+from dqdiff.connectors.base import ColumnInfo
+from dqdiff.dialects.base import Dialect
+from dqdiff.errors import MappingValidationError
+from dqdiff.planner.chunks import Chunk, Predicate
+
+
+def sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+class QueryGenerator:
+    def relation_sql(self, ref: SourceRef, dialect: Dialect) -> str:
+        if ref.query is not None:
+            return f"({ref.query})"
+        if ref.table is None:
+            raise MappingValidationError("table or query is required")
+        parts = [ref.database, ref.table] if ref.database else [ref.table]
+        return ".".join(dialect.quote(part) for part in parts)
+
+    def predicate_sql(self, predicate: Predicate, dialect: Dialect) -> str:
+        column = dialect.quote(predicate.column)
+        if predicate.op == "IS NULL":
+            return f"{column} IS NULL"
+        if predicate.value is None:
+            raise MappingValidationError(f"predicate {predicate.column!r} has no value")
+        return f"{column} {predicate.op} {sql_literal(predicate.value)}"
+
+    def where_sql(self, ref: SourceRef, chunk: Chunk | None, dialect: Dialect) -> str:
+        clauses = []
+        if ref.where:
+            clauses.append(f"({ref.where})")
+        if chunk:
+            clauses.extend(self.predicate_sql(predicate, dialect) for predicate in chunk.predicates)
+        return " AND ".join(clauses)
+
+    def fingerprint_sql(
+        self,
+        ref: SourceRef,
+        dialect: Dialect,
+        columns: Sequence[ColumnInfo],
+        key: Sequence[str] | None,
+        chunk: Chunk | None,
+        algorithm: str,
+    ) -> str:
+        by_name = {column.name: column for column in columns}
+        key_columns = []
+        if key:
+            try:
+                key_columns = [by_name[name] for name in key]
+            except KeyError as exc:
+                raise MappingValidationError(f"key column is not in the schema: {exc}") from exc
+
+        hash_sql = dialect.row_hash(columns, key, algorithm)
+        if key_columns:
+            select = f"{dialect.key_expr(key_columns)} AS __key, {hash_sql} AS __hash"
+        else:
+            select = f"{hash_sql} AS __hash"
+
+        sql = f"SELECT {select} FROM {self.relation_sql(ref, dialect)}"
+        where = self.where_sql(ref, chunk, dialect)
+        return f"{sql} WHERE {where}" if where else sql
+
+    def segment_checksum_sql(self, fingerprint_sql: str, dialect: Dialect) -> str | None:
+        checksum = dialect.segment_checksum("__hash")
+        if checksum is None:
+            return None
+        return (
+            f"SELECT count(*) AS row_count, {checksum} AS row_checksum "
+            f"FROM ({fingerprint_sql}) AS fingerprint"
+        )
+
+    def keyed_compare_sql(self, left_table: str, right_table: str) -> str:
+        left = f'"{left_table}"'
+        right = f'"{right_table}"'
+        return f"""
+            SELECT
+                COALESCE(l.__key, r.__key) AS __key,
+                CASE
+                    WHEN l.__key IS NULL THEN 'right_only'
+                    WHEN r.__key IS NULL THEN 'left_only'
+                    WHEN l.__hash IS DISTINCT FROM r.__hash THEN 'different'
+                    ELSE 'identical'
+                END AS __status
+            FROM {left} l
+            FULL OUTER JOIN {right} r
+                ON l.__key IS NOT DISTINCT FROM r.__key
+        """
+
+    def keyless_compare_sql(self, left_table: str, right_table: str) -> str:
+        left = f'"{left_table}"'
+        right = f'"{right_table}"'
+        return f"""
+            WITH l AS (SELECT __hash, count(*) AS n FROM {left} GROUP BY __hash),
+                 r AS (SELECT __hash, count(*) AS n FROM {right} GROUP BY __hash)
+            SELECT
+                COALESCE(l.__hash, r.__hash) AS __hash,
+                l.n AS left_count,
+                r.n AS right_count
+            FROM l
+            FULL OUTER JOIN r ON l.__hash IS NOT DISTINCT FROM r.__hash
+            WHERE l.n IS DISTINCT FROM r.n
+        """
+
+    def different_keys_sql(self, compare_sql: str) -> str:
+        return f"SELECT __key FROM ({compare_sql}) AS compared WHERE __status = 'different'"
+
+    def drilldown_select_sql(
+        self,
+        ref: SourceRef,
+        columns: Sequence[ColumnInfo],
+        dialect: Dialect,
+        chunk: Chunk | None = None,
+    ) -> str:
+        projection = ", ".join(dialect.quote(column.physical) for column in columns)
+        sql = f"SELECT {projection} FROM {self.relation_sql(ref, dialect)}"
+        where = self.where_sql(ref, chunk, dialect)
+        return f"{sql} WHERE {where}" if where else sql
