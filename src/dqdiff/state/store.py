@@ -3,7 +3,7 @@ from pathlib import Path
 
 import duckdb
 
-TERMINAL = {"clean", "done", "skipped", "error_budget"}
+TERMINAL = {"clean", "done", "skipped", "mismatch", "error_budget"}
 IN_PROGRESS = {"schema_checked", "planned", "keyhash", "drilldown", "diffed"}
 
 
@@ -137,6 +137,43 @@ class StateStore:
                 error,
             ],
         )
+
+    def run_info(self, run_id: str) -> tuple[str, str, int] | None:
+        row = self._conn.execute(
+            "SELECT config_hash, hash_function, hash_version FROM runs WHERE run_id = ?",
+            [run_id],
+        ).fetchone()
+        return (row[0], row[1], int(row[2])) if row else None
+
+    def table_result(self, run_id: str, table_name: str) -> dict[str, int] | None:
+        row = self._conn.execute(
+            """
+            SELECT
+                count(*),
+                coalesce(sum(left_count), 0),
+                coalesce(sum(right_count), 0),
+                coalesce(sum(different), 0),
+                coalesce(sum(left_only), 0),
+                coalesce(sum(right_only), 0),
+                max(CASE WHEN status = 'mismatch' THEN 1 ELSE 0 END),
+                max(CASE WHEN status = 'error_budget' THEN 1 ELSE 0 END)
+            FROM chunks
+            WHERE run_id = ? AND table_name = ?
+            """,
+            [run_id, table_name],
+        ).fetchone()
+        if row is None or row[0] == 0:
+            return None
+        return {
+            "chunks": int(row[0]),
+            "left_count": int(row[1]),
+            "right_count": int(row[2]),
+            "different": int(row[3]),
+            "left_only": int(row[4]),
+            "right_only": int(row[5]),
+            "mismatch": int(row[6]),
+            "error": int(row[7]),
+        }
 
     def pending_chunks(self, run_id: str, table_name: str) -> list[str]:
         placeholders = ", ".join("?" for _ in TERMINAL)

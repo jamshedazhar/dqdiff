@@ -64,14 +64,25 @@ class Orchestrator:
         return hashlib.md5(payload.encode()).hexdigest()
 
     def run(self, run_id: str, resume: bool = False) -> RunReport:
+        config_hash = self._config_hash()
         if not resume:
             self.state.create_run(
                 run_id,
-                self._config_hash(),
+                config_hash,
                 self.config.runtime.hash_function,
                 self.config.runtime.hash_version,
             )
         else:
+            info = self.state.run_info(run_id)
+            if info is None:
+                raise ValueError(f"cannot resume unknown run: {run_id}")
+            if info[0] != config_hash:
+                raise ValueError("cannot resume: mapping changed since the original run")
+            if info[1:] != (
+                self.config.runtime.hash_function,
+                self.config.runtime.hash_version,
+            ):
+                raise ValueError("cannot resume: hash configuration changed")
             self.state.reset_in_progress(run_id)
 
         staging_root = self.config.runtime.temp_dir / "staging" / run_id
@@ -103,9 +114,9 @@ class Orchestrator:
         destination_connector = self.connectors.create(
             destination_config, self.secrets.get(table.destination.connection, {})
         )
-        source_connector.connect()
-        destination_connector.connect()
         try:
+            source_connector.connect()
+            destination_connector.connect()
             source_dialect = self.dialects.get(source_connector.dialect_name)
             destination_dialect = self.dialects.get(destination_connector.dialect_name)
             source_columns = normalize_columns(
@@ -135,6 +146,9 @@ class Orchestrator:
                 else:
                     self.state.set_table_status(run_id, table.name, "incompatible")
                     return TableOutcome(table.name, "incompatible")
+
+            if resume and not self.state.pending_chunks(run_id, table.name):
+                return self._resume_outcome(run_id, table.name)
 
             chunks = plan_chunks(
                 table.source,
@@ -213,6 +227,28 @@ class Orchestrator:
         finally:
             source_connector.close()
             destination_connector.close()
+
+    def _resume_outcome(self, run_id: str, table_name: str) -> TableOutcome:
+        prior = self.state.table_result(run_id, table_name) or {
+            "chunks": 0,
+            "left_count": 0,
+            "right_count": 0,
+            "different": 0,
+            "left_only": 0,
+            "right_only": 0,
+            "mismatch": 0,
+            "error": 0,
+        }
+        status = "mismatch" if prior["mismatch"] else "error" if prior["error"] else "clean"
+        self.state.set_table_status(run_id, table_name, status)
+        return TableOutcome(
+            table_name,
+            status,
+            chunks=prior["chunks"],
+            different=prior["different"],
+            left_only=prior["left_only"],
+            right_only=prior["right_only"],
+        )
 
     def _prepare_chunks(self, run_id, table, chunks: list[Chunk], resume: bool) -> set[str]:
         if resume:

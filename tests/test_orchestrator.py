@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pyarrow as pa
+import pytest
 
 from dqdiff.config.models import (
     ConnectionConfig,
@@ -166,5 +167,34 @@ def test_resume_skips_completed_chunks(tmp_path):
     orchestrator.run(run_id="r1")
     report = orchestrator.run(run_id="r1", resume=True)
     assert report.status == "clean", report.tables[0].error
+    state.close()
+    session.close()
+
+
+def test_resume_preserves_mismatch_counts(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1, 2], "name": ["a", "b"]},
+        {"id": [1, 2], "name": ["a", "c"]},
+    )
+    orchestrator.run(run_id="r1")
+    report = orchestrator.run(run_id="r1", resume=True)
+
+    assert report.status == "mismatch"
+    assert report.tables[0].different == 1
+    assert len(diff.calls) == 1
+    state.close()
+    session.close()
+
+
+def test_resume_rejects_unknown_run(tmp_path):
+    orchestrator, state, session, _ = build(
+        tmp_path,
+        {"id": [1], "name": ["a"]},
+        {"id": [1], "name": ["a"]},
+    )
+
+    with pytest.raises(ValueError, match="unknown run"):
+        orchestrator.run(run_id="missing", resume=True)
     state.close()
     session.close()
