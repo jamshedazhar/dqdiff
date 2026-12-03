@@ -4,6 +4,7 @@ import pyarrow as pa
 import pytest
 
 from dqdiff.config.models import (
+    CompareOptions,
     ConnectionConfig,
     MappingConfig,
     RuntimeConfig,
@@ -25,6 +26,8 @@ def mapping(
     key: list[str] | None,
     mode: str = "tiered",
     column_map: dict[str, str] | None = None,
+    exclude_columns: list[str] | None = None,
+    compare: CompareOptions | None = None,
 ) -> MappingConfig:
     return MappingConfig(
         connections={
@@ -40,6 +43,8 @@ def mapping(
                 key=key,
                 mode=mode,
                 column_map=column_map or {},
+                exclude_columns=exclude_columns or [],
+                compare=compare or CompareOptions(),
             )
         ],
     )
@@ -52,6 +57,8 @@ def build(
     key=("id",),
     mode="tiered",
     column_map=None,
+    exclude_columns=None,
+    compare=None,
 ):
     registry = ConnectorRegistry()
     registry.register(
@@ -63,7 +70,14 @@ def build(
     dialects = DialectRegistry()
     dialects.register("fake", DuckDBDialect)
     state = StateStore(tmp_path / "state.duckdb")
-    config = mapping(tmp_path, list(key) if key else None, mode, column_map)
+    config = mapping(
+        tmp_path,
+        list(key) if key else None,
+        mode,
+        column_map,
+        exclude_columns,
+        compare,
+    )
     session = DuckDBSession(config.runtime)
     diff = FakeDiffEngine(DiffSummary(0, 1, 0, 0))
     orchestrator = Orchestrator(config, state, registry, dialects, session, diff)
@@ -119,6 +133,38 @@ def test_schema_only_does_not_scan_data(tmp_path):
     )
     report = orchestrator.run(run_id="r1")
     assert report.tables[0].status == "schema_only"
+    assert diff.calls == []
+    state.close()
+    session.close()
+
+
+def test_excluded_columns_do_not_affect_fingerprints(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1], "name": ["same"], "ingest_ts": ["left"]},
+        {"id": [1], "name": ["same"], "ingest_ts": ["right"]},
+        exclude_columns=["ingest_ts"],
+    )
+
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "clean", report.tables[0].error
+    assert diff.calls == []
+    state.close()
+    session.close()
+
+
+def test_compare_columns_subset_limits_the_row_hash(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"id": [1], "name": ["same"], "note": ["left"]},
+        {"id": [1], "name": ["same"], "note": ["right"]},
+        compare=CompareOptions(columns=["name"]),
+    )
+
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "clean", report.tables[0].error
     assert diff.calls == []
     state.close()
     session.close()

@@ -5,7 +5,7 @@ import pyarrow as pa
 from dqdiff.config.models import CompareOptions, RuntimeConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo
 from dqdiff.connectors.fake import FakeConnector
-from dqdiff.engine.compare import DiffSummary, Drilldown, FakeDiffEngine
+from dqdiff.engine.compare import DiffSummary, Drilldown, FakeDiffEngine, _diff_options
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.runtime.staging import StagingArea
@@ -68,6 +68,27 @@ def test_drilldown_cleans_staging(tmp_path):
     _, _, staging = setup(tmp_path, keys(1))
 
     assert not list(staging.root.glob("*.parquet"))
+
+
+def test_diff_options_forward_compare_contract():
+    options = CompareOptions(
+        numeric_tolerance=0.01,
+        timestamp_precision="millisecond",
+        null_equals_empty=True,
+        columns=["amount"],
+        ignore=["ingest_ts"],
+        context=["order_id"],
+    )
+
+    params = _diff_options(options)
+
+    assert "upcast_types := true" in params
+    assert "numeric_tolerance := 0.01" in params
+    assert "timestamp_precision := 'millisecond'" in params
+    assert "null_equals_empty := true" in params
+    assert "columns := ['amount']" in params
+    assert "ignore := ['ingest_ts']" in params
+    assert "context := ['order_id']" in params
 
 
 def test_drilldown_handles_no_keys(tmp_path):

@@ -60,6 +60,31 @@ def _sql_string(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _sql_list(values: list[str]) -> str:
+    return "[" + ", ".join(_sql_string(value) for value in values) + "]"
+
+
+def _diff_options(options: CompareOptions) -> list[str]:
+    params = []
+    if not options.require_matching_columns:
+        params.append("require_matching_columns := false")
+    if options.upcast_types:
+        params.append("upcast_types := true")
+    if options.numeric_tolerance is not None:
+        params.append(f"numeric_tolerance := {options.numeric_tolerance!r}")
+    if options.timestamp_precision:
+        params.append(f"timestamp_precision := {_sql_string(options.timestamp_precision)}")
+    if options.null_equals_empty:
+        params.append("null_equals_empty := true")
+    if options.columns:
+        params.append(f"columns := {_sql_list(options.columns)}")
+    if options.ignore:
+        params.append(f"ignore := {_sql_list(options.ignore)}")
+    if options.context:
+        params.append(f"context := {_sql_list(options.context)}")
+    return params
+
+
 class DuckDiffEngine(DiffEngine):
     def __init__(self, session: DuckDBSession) -> None:
         self.session = session
@@ -85,10 +110,11 @@ class DuckDiffEngine(DiffEngine):
     ) -> DiffSummary:
         self._load()
         pk = _sql_string(key[0]) if len(key) == 1 else "[" + ", ".join(map(_sql_string, key)) + "]"
+        params = ", ".join([f"pk := {pk}", *_diff_options(options)])
         query = (
             "SELECT n_identical, n_different, n_left_only, n_right_only "
             f"FROM table_diff_summary({_sql_string(left_sql)}, "
-            f"{_sql_string(right_sql)}, pk := {pk})"
+            f"{_sql_string(right_sql)}, {params})"
         )
         row = self.session.connection.execute(query).fetchall()[0]
         return DiffSummary(*(int(value) for value in row))

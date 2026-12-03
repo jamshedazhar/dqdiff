@@ -135,10 +135,22 @@ class Orchestrator:
                 return TableOutcome(table.name, "schema_only")
 
             key = table.key or []
+            ignored = set(table.exclude_columns) | set(table.compare.ignore)
             compared = (
-                set(table.compare.columns)
+                set(table.compare.columns) - ignored - set(key)
                 if table.compare.columns
-                else {column.name for column in source_columns} - set(key)
+                else {column.name for column in source_columns} - set(key) - ignored
+            )
+            active = compared | set(key)
+            source_active = [column for column in source_columns if column.name in active]
+            destination_active = [column for column in destination_columns if column.name in active]
+            drill_names = active | set(table.compare.context)
+            source_drill = [column for column in source_columns if column.name in drill_names]
+            destination_drill = [
+                column for column in destination_columns if column.name in drill_names
+            ]
+            drill_options = table.compare.model_copy(
+                update={"columns": sorted(compared)} if compared else {}
             )
             if not schema.is_compatible(compared, set(key)):
                 if table.compare.allow_schema_mismatch:
@@ -187,13 +199,13 @@ class Orchestrator:
                     source_connector,
                     table.destination,
                     destination_connector,
-                    source_columns,
+                    source_active,
                     table.key,
                     chunk,
                     source_dialect,
                     self.config.runtime.hash_function,
                     destination_dialect=destination_dialect,
-                    destination_columns=destination_columns,
+                    destination_columns=destination_active,
                 )
                 counts = _counts(result)
                 if result.status == "mismatch" and table.key and result.different_keys is not None:
@@ -202,11 +214,11 @@ class Orchestrator:
                         source_connector,
                         table.destination,
                         destination_connector,
-                        source_columns,
+                        source_drill,
                         table.key,
                         result.different_keys,
-                        table.compare,
-                        destination_columns=destination_columns,
+                        drill_options,
+                        destination_columns=destination_drill,
                     )
                     counts.update(
                         different=drill.different,
