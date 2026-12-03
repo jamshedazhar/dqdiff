@@ -72,7 +72,7 @@ def _arrow_type(data_type: str) -> pa.DataType:
     if data_type.startswith("DECIMAL"):
         precision, scale = data_type[8:-1].split(",")
         return pa.decimal128(int(precision), int(scale))
-    if data_type in {"NUMBER", "DOUBLE", "FLOAT"}:
+    if data_type in {"NUMBER", "DOUBLE", "FLOAT", "BINARY_DOUBLE", "BINARY_FLOAT"}:
         return pa.float64()
     if data_type in {"DATE", "TIMESTAMP"}:
         return pa.timestamp("us")

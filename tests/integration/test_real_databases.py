@@ -35,6 +35,7 @@ ROWS = {
         [Decimal("1.2000"), Decimal("-0.5000"), Decimal("123456789.1234")],
         pa.decimal128(18, 4),
     ),
+    "score": pa.array([0.1, -0.5, 1e20], pa.float64()),
     "created": pa.array(
         [
             dt.datetime(2026, 12, 3, 1, 2, 3, 123456),
@@ -158,13 +159,14 @@ def test_postgres_clean_and_mismatch(postgres, tmp_path):
             id BIGINT PRIMARY KEY,
             name TEXT,
             amount NUMERIC(18,4),
+            score DOUBLE PRECISION,
             created TIMESTAMP,
             payload BYTEA
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, TIMESTAMP '2026-12-03 01:02:03.123456', '\\x00ff'),
-            (2, NULL, -0.5000, TIMESTAMP '2026-12-03 02:03:04', '\\x0102'),
-            (3, 'héllo-世界', 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, TIMESTAMP '2026-12-03 01:02:03.123456', '\\x00ff'),
+            (2, NULL, -0.5000, -0.5, TIMESTAMP '2026-12-03 02:03:04', '\\x0102'),
+            (3, 'héllo-世界', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(postgres, tmp_path)
@@ -183,13 +185,14 @@ def test_postgres_clean_against_matching_duckdb_table(postgres, tmp_path):
             id BIGINT PRIMARY KEY,
             name TEXT,
             amount NUMERIC(18,4),
+            score DOUBLE PRECISION,
             created TIMESTAMP,
             payload BYTEA
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, TIMESTAMP '2026-12-03 01:02:03.123456', '\\x00ff'),
-            (2, NULL, -0.5000, TIMESTAMP '2026-12-03 02:03:04', '\\x0102'),
-            (3, 'héllo-世界', 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, TIMESTAMP '2026-12-03 01:02:03.123456', '\\x00ff'),
+            (2, NULL, -0.5000, -0.5, TIMESTAMP '2026-12-03 02:03:04', '\\x0102'),
+            (3, 'héllo-世界', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(postgres, tmp_path, destination="same")
@@ -218,13 +221,15 @@ def test_mysql_clean_and_mismatch(mysql, tmp_path):
             id BIGINT PRIMARY KEY,
             name VARCHAR(100),
             amount DECIMAL(18,4),
+            score DOUBLE,
             created DATETIME(6),
             payload VARBINARY(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, '2026-12-03 01:02:03.123456', x'00ff'),
-            (2, NULL, -0.5000, '2026-12-03 02:03:04', x'0102'),
-            (3, CONVERT(0x68C3A96C6C6F2DE4B896E7958C USING utf8mb4), 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, '2026-12-03 01:02:03.123456', x'00ff'),
+            (2, NULL, -0.5000, -0.5, '2026-12-03 02:03:04', x'0102'),
+            (3, CONVERT(0x68C3A96C6C6F2DE4B896E7958C USING utf8mb4), 123456789.1234,
+             1e20, NULL, NULL);
         """
     )
     report = run_report(mysql, tmp_path)
@@ -241,13 +246,15 @@ def test_mysql_clean_against_matching_duckdb_table(mysql, tmp_path):
             id BIGINT PRIMARY KEY,
             name VARCHAR(100),
             amount DECIMAL(18,4),
+            score DOUBLE,
             created DATETIME(6),
             payload VARBINARY(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, '2026-12-03 01:02:03.123456', x'00ff'),
-            (2, NULL, -0.5000, '2026-12-03 02:03:04', x'0102'),
-            (3, CONVERT(0x68C3A96C6C6F2DE4B896E7958C USING utf8mb4), 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, '2026-12-03 01:02:03.123456', x'00ff'),
+            (2, NULL, -0.5000, -0.5, '2026-12-03 02:03:04', x'0102'),
+            (3, CONVERT(0x68C3A96C6C6F2DE4B896E7958C USING utf8mb4), 123456789.1234,
+             1e20, NULL, NULL);
         """
     )
     report = run_report(mysql, tmp_path, destination="same")
@@ -277,13 +284,14 @@ def test_mssql_clean_and_mismatch(mssql, tmp_path):
             id BIGINT PRIMARY KEY,
             name NVARCHAR(100),
             amount DECIMAL(18,4),
+            score FLOAT,
             created DATETIME2(6),
             payload VARBINARY(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, '2026-12-03T01:02:03.123456', 0x00FF),
-            (2, NULL, -0.5000, '2026-12-03T02:03:04', 0x0102),
-            (3, 'hello', 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, '2026-12-03T01:02:03.123456', 0x00FF),
+            (2, NULL, -0.5000, -0.5, '2026-12-03T02:03:04', 0x0102),
+            (3, 'hello', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(mssql, tmp_path, rows=ascii_table())
@@ -300,13 +308,14 @@ def test_mssql_clean_against_matching_duckdb_table(mssql, tmp_path):
             id BIGINT PRIMARY KEY,
             name NVARCHAR(100),
             amount DECIMAL(18,4),
+            score FLOAT,
             created DATETIME2(6),
             payload VARBINARY(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, '2026-12-03T01:02:03.123456', 0x00FF),
-            (2, NULL, -0.5000, '2026-12-03T02:03:04', 0x0102),
-            (3, 'hello', 123456789.1234, NULL, NULL);
+            (1, 'alpha', 1.2000, 0.1, '2026-12-03T01:02:03.123456', 0x00FF),
+            (2, NULL, -0.5000, -0.5, '2026-12-03T02:03:04', 0x0102),
+            (3, 'hello', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(mssql, tmp_path, destination="same", rows=ascii_table())
@@ -337,15 +346,16 @@ def test_oracle_clean_and_mismatch(oracle, tmp_path):
             id NUMBER(18) PRIMARY KEY,
             name VARCHAR2(100),
             amount NUMBER(18,4),
+            score BINARY_DOUBLE,
             created TIMESTAMP(6),
             payload RAW(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, TIMESTAMP '2026-12-03 01:02:03.123456', HEXTORAW('00FF'));
+            (1, 'alpha', 1.2000, 0.1, TIMESTAMP '2026-12-03 01:02:03.123456', HEXTORAW('00FF'));
         INSERT INTO dqdiff_it VALUES
-            (2, NULL, -0.5000, TIMESTAMP '2026-12-03 02:03:04', HEXTORAW('0102'));
+            (2, NULL, -0.5000, -0.5, TIMESTAMP '2026-12-03 02:03:04', HEXTORAW('0102'));
         INSERT INTO dqdiff_it VALUES
-            (3, 'hello', 123456789.1234, NULL, NULL);
+            (3, 'hello', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(oracle, tmp_path, rows=ascii_table())
@@ -363,15 +373,16 @@ def test_oracle_clean_against_matching_duckdb_table(oracle, tmp_path):
             id NUMBER(18) PRIMARY KEY,
             name VARCHAR2(100),
             amount NUMBER(18,4),
+            score BINARY_DOUBLE,
             created TIMESTAMP(6),
             payload RAW(16)
         );
         INSERT INTO dqdiff_it VALUES
-            (1, 'alpha', 1.2000, TIMESTAMP '2026-12-03 01:02:03.123456', HEXTORAW('00FF'));
+            (1, 'alpha', 1.2000, 0.1, TIMESTAMP '2026-12-03 01:02:03.123456', HEXTORAW('00FF'));
         INSERT INTO dqdiff_it VALUES
-            (2, NULL, -0.5000, TIMESTAMP '2026-12-03 02:03:04', HEXTORAW('0102'));
+            (2, NULL, -0.5000, -0.5, TIMESTAMP '2026-12-03 02:03:04', HEXTORAW('0102'));
         INSERT INTO dqdiff_it VALUES
-            (3, 'hello', 123456789.1234, NULL, NULL);
+            (3, 'hello', 123456789.1234, 1e20, NULL, NULL);
         """
     )
     report = run_report(oracle, tmp_path, destination="same", rows=ascii_table())
