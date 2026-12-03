@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from dqdiff.connectors.base import ColumnInfo
@@ -52,6 +53,13 @@ def normalize_type(type_name: str) -> str:
     if normalized.startswith("TIMESTAMP"):
         return "TIMESTAMP"
     return ALIASES.get(normalized, normalized)
+
+
+def physical_name(columns: Sequence[ColumnInfo | LogicalColumn] | None, name: str) -> str:
+    for column in columns or ():
+        if column.name == name:
+            return column.physical
+    return name
 
 
 def normalize_columns(

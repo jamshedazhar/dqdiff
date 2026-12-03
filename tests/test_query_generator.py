@@ -75,6 +75,25 @@ def test_segment_checksum_sql():
     assert "__key" in sql
 
 
+def test_fingerprint_sql_maps_logical_names_to_physical_columns():
+    mapped = [
+        ColumnInfo("customer_id", "INTEGER", physical_name="cust_id"),
+        ColumnInfo("name", "VARCHAR"),
+    ]
+
+    sql = QueryGenerator().fingerprint_sql(
+        ref(),
+        DuckDBDialect(),
+        mapped,
+        ["customer_id"],
+        Chunk("c1", (Predicate("customer_id", "=", "1"),)),
+        "md5",
+    )
+
+    assert '"cust_id" AS "customer_id"' in sql
+    assert "\"cust_id\" = '1'" in sql
+
+
 def test_predicate_literals_are_escaped():
     sql = QueryGenerator().fingerprint_sql(
         ref(table="people"),

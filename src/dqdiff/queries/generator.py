@@ -5,6 +5,7 @@ from dqdiff.connectors.base import ColumnInfo
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import MappingValidationError
 from dqdiff.planner.chunks import Chunk, Predicate
+from dqdiff.schema.normalize import physical_name
 
 
 def sql_literal(value: str) -> str:
@@ -20,20 +21,33 @@ class QueryGenerator:
         parts = [ref.database, ref.table] if ref.database else [ref.table]
         return ".".join(dialect.quote(part) for part in parts)
 
-    def predicate_sql(self, predicate: Predicate, dialect: Dialect) -> str:
-        column = dialect.quote(predicate.column)
+    def predicate_sql(
+        self,
+        predicate: Predicate,
+        dialect: Dialect,
+        columns: Sequence[ColumnInfo] | None = None,
+    ) -> str:
+        column = dialect.quote(physical_name(columns, predicate.column))
         if predicate.op == "IS NULL":
             return f"{column} IS NULL"
         if predicate.value is None:
             raise MappingValidationError(f"predicate {predicate.column!r} has no value")
         return f"{column} {predicate.op} {sql_literal(predicate.value)}"
 
-    def where_sql(self, ref: SourceRef, chunk: Chunk | None, dialect: Dialect) -> str:
+    def where_sql(
+        self,
+        ref: SourceRef,
+        chunk: Chunk | None,
+        dialect: Dialect,
+        columns: Sequence[ColumnInfo] | None = None,
+    ) -> str:
         clauses = []
         if ref.where:
             clauses.append(f"({ref.where})")
         if chunk:
-            clauses.extend(self.predicate_sql(predicate, dialect) for predicate in chunk.predicates)
+            clauses.extend(
+                self.predicate_sql(predicate, dialect, columns) for predicate in chunk.predicates
+            )
         return " AND ".join(clauses)
 
     def fingerprint_sql(
@@ -55,13 +69,16 @@ class QueryGenerator:
 
         hash_sql = dialect.row_hash(columns, key, algorithm)
         if key_columns:
-            raw_keys = ", ".join(dialect.quote(column.physical) for column in key_columns)
+            raw_keys = ", ".join(
+                f"{dialect.quote(column.physical)} AS {dialect.quote(column.name)}"
+                for column in key_columns
+            )
             select = f"{dialect.key_expr(key_columns)} AS __key, {hash_sql} AS __hash, {raw_keys}"
         else:
             select = f"{hash_sql} AS __hash"
 
         sql = f"SELECT {select} FROM {self.relation_sql(ref, dialect)}"
-        where = self.where_sql(ref, chunk, dialect)
+        where = self.where_sql(ref, chunk, dialect, columns)
         return f"{sql} WHERE {where}" if where else sql
 
     def segment_checksum_sql(
@@ -131,5 +148,5 @@ class QueryGenerator:
     ) -> str:
         projection = ", ".join(dialect.quote(column.physical) for column in columns)
         sql = f"SELECT {projection} FROM {self.relation_sql(ref, dialect)}"
-        where = self.where_sql(ref, chunk, dialect)
+        where = self.where_sql(ref, chunk, dialect, columns)
         return f"{sql} WHERE {where}" if where else sql

@@ -143,6 +143,8 @@ class Orchestrator:
                 table.key,
                 table.chunk_by,
                 self.config.runtime.max_rows_per_chunk,
+                source_columns=source_columns,
+                destination_columns=destination_columns,
             )
             pending = self._prepare_chunks(run_id, table, chunks, resume)
             fingerprinter = FingerprintEngine(self.generator, staging, self.session, guard)
@@ -168,6 +170,7 @@ class Orchestrator:
                     source_dialect,
                     self.config.runtime.hash_function,
                     destination_dialect=destination_dialect,
+                    destination_columns=destination_columns,
                 )
                 counts = _counts(result)
                 if result.status == "mismatch" and table.key and result.different_keys is not None:
@@ -180,6 +183,7 @@ class Orchestrator:
                         table.key,
                         result.different_keys,
                         table.compare,
+                        destination_columns=destination_columns,
                     )
                     counts.update(
                         different=drill.different,

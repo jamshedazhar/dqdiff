@@ -66,12 +66,14 @@ class FingerprintEngine:
         dialect: Dialect,
         algorithm: str,
         destination_dialect: Dialect | None = None,
+        destination_columns: list[ColumnInfo] | None = None,
     ) -> ChunkFingerprint:
         keyed = key is not None
         destination_dialect = destination_dialect or dialect
+        destination_columns = destination_columns or columns
         left_sql = self.generator.fingerprint_sql(source, dialect, columns, key, chunk, algorithm)
         right_sql = self.generator.fingerprint_sql(
-            destination, destination_dialect, columns, key, chunk, algorithm
+            destination, destination_dialect, destination_columns, key, chunk, algorithm
         )
 
         if self.guard:

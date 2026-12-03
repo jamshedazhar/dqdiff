@@ -119,35 +119,56 @@ class Drilldown:
         key: list[str],
         different_keys: pa.Table,
         options: CompareOptions,
+        destination_columns: list[ColumnInfo] | None = None,
     ) -> DrilldownResult:
         if different_keys.num_rows == 0:
             return DrilldownResult()
 
+        destination_columns = destination_columns or columns
+        source_key_names = [c.name for c in columns if c.name in set(key)]
+        target_key_names = [c.name for c in destination_columns if c.name in set(key)]
+        source_keys = [c.physical for c in columns if c.name in set(key)]
+        target_keys = [c.physical for c in destination_columns if c.name in set(key)]
+        source_projection = [column.physical for column in columns]
+        target_projection = [column.physical for column in destination_columns]
         totals = DrilldownResult(batches=ceil(different_keys.num_rows / self.batch_size))
         connection = self.session.connection
-        projection = [column.name for column in columns]
         for offset in range(0, different_keys.num_rows, self.batch_size):
             batch = different_keys.slice(offset, self.batch_size)
             raw_keys = batch.drop(["__key"])
+            source_key_table = raw_keys.select(source_key_names).rename_columns(source_keys)
+            target_key_table = raw_keys.select(target_key_names).rename_columns(target_keys)
             paths = []
             views = []
             try:
                 paths.append(
                     self.staging.write_reader(
                         "drill_left",
-                        source_connector.scan_by_keys(source, key, raw_keys, projection),
+                        source_connector.scan_by_keys(
+                            source, source_keys, source_key_table, source_projection
+                        ),
                     )
                 )
                 paths.append(
                     self.staging.write_reader(
                         "drill_right",
-                        destination_connector.scan_by_keys(destination, key, raw_keys, projection),
+                        destination_connector.scan_by_keys(
+                            destination, target_keys, target_key_table, target_projection
+                        ),
                     )
                 )
-                for name, path in zip(("drill_left", "drill_right"), paths, strict=True):
+                for name, path, side_columns in zip(
+                    ("drill_left", "drill_right"),
+                    paths,
+                    (columns, destination_columns),
+                    strict=True,
+                ):
+                    projection = ", ".join(
+                        f'"{column.physical}" AS "{column.name}"' for column in side_columns
+                    )
                     connection.execute(
                         f'CREATE OR REPLACE VIEW "{name}" AS '
-                        f"SELECT * FROM {self.staging.view_sql(path)}"
+                        f"SELECT {projection} FROM {self.staging.view_sql(path)}"
                     )
                     views.append(name)
                 summary = self.engine.summarize("FROM drill_left", "FROM drill_right", key, options)

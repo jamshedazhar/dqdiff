@@ -1,12 +1,15 @@
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import ceil
 
 from dqdiff.config.models import SourceRef
-from dqdiff.connectors.base import Connector, Partition
+from dqdiff.connectors.base import ColumnInfo, Connector, Partition
 from dqdiff.errors import ChunkPlanningError
+from dqdiff.schema.normalize import physical_name
 
 MAX_DISTINCT_VALUES = 100
+Ref = tuple[Connector, SourceRef, Sequence[ColumnInfo] | None]
 
 
 @dataclass(frozen=True)
@@ -39,12 +42,13 @@ def fetch(connector: Connector, sql: str) -> list[dict]:
     return connector.execute_arrow(sql).read_all().to_pylist()
 
 
-def min_max(refs: list[tuple[Connector, SourceRef]], column: str) -> tuple[str, str] | None:
+def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
     values = []
-    for connector, ref in refs:
+    for connector, ref, columns in refs:
+        physical = physical_name(columns, column)
         sql = (
-            f"SELECT min({quote(column)}) AS lo, "
-            f"max({quote(column)}) AS hi FROM {relation_sql(ref)}"
+            f"SELECT min({quote(physical)}) AS lo, "
+            f"max({quote(physical)}) AS hi FROM {relation_sql(ref)}"
         )
         row = fetch(connector, sql)[0]
         if row["lo"] is not None and row["hi"] is not None:
@@ -54,13 +58,15 @@ def min_max(refs: list[tuple[Connector, SourceRef]], column: str) -> tuple[str, 
     return str(min(value[0] for value in values)), str(max(value[1] for value in values))
 
 
-def distinct_values(refs: list[tuple[Connector, SourceRef]], column: str) -> list[str]:
+def distinct_values(refs: list[Ref], column: str) -> list[str]:
     values = set()
-    for connector, ref in refs:
+    for connector, ref, columns in refs:
+        physical = physical_name(columns, column)
         rows = fetch(
             connector,
-            f"SELECT DISTINCT {quote(column)} AS value FROM {relation_sql(ref)} "
-            f"WHERE {quote(column)} IS NOT NULL ORDER BY value LIMIT {MAX_DISTINCT_VALUES + 1}",
+            f"SELECT DISTINCT {quote(physical)} AS value FROM {relation_sql(ref)} "
+            f"WHERE {quote(physical)} IS NOT NULL "
+            f"ORDER BY value LIMIT {MAX_DISTINCT_VALUES + 1}",
         )
         values.update(str(row["value"]) for row in rows)
     return sorted(values)
@@ -72,7 +78,7 @@ def chunk(prefix: tuple[Predicate, ...]) -> Chunk:
 
 
 def range_chunks(
-    refs: list[tuple[Connector, SourceRef]],
+    refs: list[Ref],
     column: str,
     max_rows: int,
     prefix: tuple[Predicate, ...],
@@ -109,7 +115,7 @@ def range_chunks(
 
 
 def plan_key_columns(
-    refs: list[tuple[Connector, SourceRef]],
+    refs: list[Ref],
     columns: list[str],
     max_rows: int,
     prefix: tuple[Predicate, ...] = (),
@@ -148,11 +154,16 @@ def plan_chunks(
     key: list[str] | None,
     chunk_by: str | None,
     max_rows: int,
+    source_columns: Sequence[ColumnInfo] | None = None,
+    destination_columns: Sequence[ColumnInfo] | None = None,
 ) -> list[Chunk]:
-    refs = [(source_connector, source), (destination_connector, destination)]
+    refs = [
+        (source_connector, source, source_columns),
+        (destination_connector, destination, destination_columns),
+    ]
     partitions = {
         partition_predicates(partition): partition
-        for connector, ref in refs
+        for connector, ref, _ in refs
         for partition in connector.list_partitions(ref)
     }
     if partitions:
@@ -170,7 +181,7 @@ def plan_chunks(
 
     estimates = [
         estimate
-        for connector, ref in refs
+        for connector, ref, _ in refs
         if (estimate := connector.estimate_rows(ref)) is not None
     ]
     if not estimates:

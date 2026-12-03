@@ -19,7 +19,12 @@ from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.state.store import StateStore
 
 
-def mapping(tmp_path: Path, key: list[str] | None, mode: str = "tiered") -> MappingConfig:
+def mapping(
+    tmp_path: Path,
+    key: list[str] | None,
+    mode: str = "tiered",
+    column_map: dict[str, str] | None = None,
+) -> MappingConfig:
     return MappingConfig(
         connections={
             "src": ConnectionConfig(type="fake", options={"side": "left"}),
@@ -33,12 +38,20 @@ def mapping(tmp_path: Path, key: list[str] | None, mode: str = "tiered") -> Mapp
                 destination=SourceRef(connection="dst", table="t"),
                 key=key,
                 mode=mode,
+                column_map=column_map or {},
             )
         ],
     )
 
 
-def build(tmp_path, left_rows, right_rows, key=("id",), mode="tiered"):
+def build(
+    tmp_path,
+    left_rows,
+    right_rows,
+    key=("id",),
+    mode="tiered",
+    column_map=None,
+):
     registry = ConnectorRegistry()
     registry.register(
         "fake",
@@ -49,16 +62,10 @@ def build(tmp_path, left_rows, right_rows, key=("id",), mode="tiered"):
     dialects = DialectRegistry()
     dialects.register("fake", DuckDBDialect)
     state = StateStore(tmp_path / "state.duckdb")
-    session = DuckDBSession(mapping(tmp_path, list(key) if key else None, mode).runtime)
+    config = mapping(tmp_path, list(key) if key else None, mode, column_map)
+    session = DuckDBSession(config.runtime)
     diff = FakeDiffEngine(DiffSummary(0, 1, 0, 0))
-    orchestrator = Orchestrator(
-        mapping(tmp_path, list(key) if key else None, mode),
-        state,
-        registry,
-        dialects,
-        session,
-        diff,
-    )
+    orchestrator = Orchestrator(config, state, registry, dialects, session, diff)
     return orchestrator, state, session, diff
 
 
@@ -112,6 +119,24 @@ def test_schema_only_does_not_scan_data(tmp_path):
     report = orchestrator.run(run_id="r1")
     assert report.tables[0].status == "schema_only"
     assert diff.calls == []
+    state.close()
+    session.close()
+
+
+def test_column_map_uses_physical_names_per_side(tmp_path):
+    orchestrator, state, session, diff = build(
+        tmp_path,
+        {"cust_id": [1, 2], "name": ["a", "b"]},
+        {"customer_id": [1, 2], "name": ["a", "c"]},
+        key=("customer_id",),
+        column_map={"cust_id": "customer_id"},
+    )
+
+    report = orchestrator.run(run_id="r1")
+
+    assert report.tables[0].status == "mismatch", report.tables[0].error
+    assert report.tables[0].different == 1
+    assert len(diff.calls) == 1
     state.close()
     session.close()
 
