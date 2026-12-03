@@ -108,3 +108,5 @@ CREATECATALOG on CATALOG *
 - `31e7153` Aliyun harness and blockers
 - `58de769` float parity on real databases
 - `33e0f48` MaxCompute validation and connector lifecycle
+- `9594cfe` validation/teardown report
+- `5c4e66c` connector cleanup on failed setup
