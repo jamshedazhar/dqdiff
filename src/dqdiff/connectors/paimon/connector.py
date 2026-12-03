@@ -6,6 +6,7 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Connector, Partition
 from dqdiff.connectors.paimon.submit_query import PaimonSubmitQueryExecutor, QueryStatus
 from dqdiff.connectors.query import columns_from_query, query_table_sql
+from dqdiff.connectors.shared import batched_in_scan
 from dqdiff.errors import DqdiffError
 
 
@@ -162,12 +163,13 @@ class PaimonConnector(Connector):
         if ref.table is None and ref.query is None:
             raise ValueError("table or query reference is required")
         relation = query_table_sql(ref) if ref.query is not None else self._table_ref(ref)
-        projection = ", ".join(f'"{column}"' for column in columns) or "*"
-        key_sql = ", ".join(f'"{column}"' for column in key_columns)
-        values = ", ".join(
-            "(" + ", ".join(literal(row[column]) for column in key_columns) + ")"
-            for row in keys.to_pylist()
-        )
-        return self.execute_arrow(
-            f"SELECT {projection} FROM {relation} WHERE ({key_sql}) IN ({values})"
+        return batched_in_scan(
+            self.execute_arrow,
+            relation,
+            key_columns,
+            keys,
+            columns,
+            quote=lambda column: f'"{column}"',
+            batch_size=int(self.config.options.get("key_batch_size", 1_000)),
+            literal=literal,
         )

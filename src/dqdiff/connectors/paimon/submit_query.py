@@ -67,7 +67,8 @@ class PaimonSubmitQueryExecutor:
                 if table.num_rows >= self.limit:
                     raise DqdiffError(
                         f"DLF SubmitQuery result reached the {self.limit}-row limit; "
-                        "reduce the chunk size or use query_engine=datafusion"
+                        "reduce max_rows_per_chunk, raise submit_query_limit, "
+                        "or use query_engine=datafusion"
                     )
                 return table
             if current.state in FAILED:

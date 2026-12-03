@@ -6,7 +6,7 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase, quote
 from dqdiff.connectors.query import query_table_sql
-from dqdiff.connectors.shared import batched_in_scan
+from dqdiff.connectors.shared import batched_in_scan, load_extension
 
 
 def literal(value: str) -> str:
@@ -19,7 +19,7 @@ class PostgresConnector(DuckDBCatalogBase):
         self.alias = str(self.config.options.get("alias", "postgres"))
 
     def _prepare(self, connection) -> None:
-        connection.execute("LOAD postgres")
+        load_extension(connection, "postgres", "postgres")
 
     def connection_string(self) -> str:
         options = self.config.options
@@ -32,7 +32,7 @@ class PostgresConnector(DuckDBCatalogBase):
             ("dbname", options.get("database")),
             ("user", self.secrets.get("user") or options.get("user")),
             ("password", self.secrets.get("password")),
-            ("sslmode", options.get("sslmode")),
+            ("sslmode", options.get("sslmode", "require")),
         ):
             if value is not None:
                 parts.append(f"{key}={value}")

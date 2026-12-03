@@ -101,6 +101,21 @@ def test_scan_by_keys_filters_in_sql(fake_pypaimon):
     assert '"name"' in sql
 
 
+def test_scan_by_keys_batches_large_key_sets(fake_pypaimon):
+    connector = PaimonConnector(config(key_batch_size=1000), {})
+    connector.connect()
+
+    reader = connector.scan_by_keys(
+        SourceRef(connection="paimon", database="sales", table="orders"),
+        ["id"],
+        pa.table({"id": list(range(2501))}),
+        ["name"],
+    )
+    reader.read_all()
+
+    assert len(fake_pypaimon["sql"]) == 3
+
+
 def test_submit_query_polls_until_completed():
     statuses = iter([QueryStatus("RUNNING"), QueryStatus("COMPLETED", "oss/result")])
     sleeps = []

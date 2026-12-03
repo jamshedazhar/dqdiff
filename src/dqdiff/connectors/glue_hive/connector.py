@@ -2,6 +2,7 @@ import duckdb
 
 from dqdiff.config.models import ConnectionConfig
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
+from dqdiff.connectors.shared import load_extension
 
 
 class GlueHiveConnector(DuckDBCatalogBase):
@@ -11,7 +12,7 @@ class GlueHiveConnector(DuckDBCatalogBase):
         super().__init__(connection, secrets)
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
-        connection.execute("LOAD glue")
+        load_extension(connection, "glue", "glue")
         self._create_secret(connection)
 
     def _create_secret(self, connection: duckdb.DuckDBPyConnection) -> None:
@@ -22,4 +23,11 @@ class GlueHiveConnector(DuckDBCatalogBase):
         )
 
     def attach_sql(self) -> str:
-        return f"ATTACH ':' AS \"{self.catalog_alias}\" (TYPE glue, READ_ONLY true)"
+        account = str(self.config.options.get("account_id") or ":")
+        catalog = self.config.options.get("catalog")
+        path = f"{account}:{catalog}" if catalog else account
+        return f'ATTACH {_literal(path)} AS "{self.catalog_alias}" (TYPE glue, READ_ONLY true)'
+
+
+def _literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"

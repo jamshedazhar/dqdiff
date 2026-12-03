@@ -6,7 +6,7 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
 from dqdiff.connectors.query import query_table_sql
-from dqdiff.connectors.shared import batched_in_scan
+from dqdiff.connectors.shared import batched_in_scan, load_extension
 
 
 def literal(value: str) -> str:
@@ -23,7 +23,7 @@ class MSSQLConnector(DuckDBCatalogBase):
         self.alias = str(self.config.options.get("alias", "mssql"))
 
     def _prepare(self, connection) -> None:
-        connection.execute("LOAD mssql")
+        load_extension(connection, "mssql", "mssql")
 
     def connection_string(self) -> str:
         options = self.config.options

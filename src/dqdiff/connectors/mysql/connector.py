@@ -6,7 +6,7 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import Partition
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
 from dqdiff.connectors.query import query_table_sql
-from dqdiff.connectors.shared import batched_in_scan
+from dqdiff.connectors.shared import batched_in_scan, load_extension
 
 
 def quote(identifier: str) -> str:
@@ -23,7 +23,7 @@ class MySQLConnector(DuckDBCatalogBase):
         self.alias = str(self.config.options.get("alias", "mysql"))
 
     def _prepare(self, connection) -> None:
-        connection.execute("LOAD mysql")
+        load_extension(connection, "mysql", "mysql")
 
     def connection_string(self) -> str:
         options = self.config.options
@@ -36,6 +36,7 @@ class MySQLConnector(DuckDBCatalogBase):
             ("user", self.secrets.get("user") or options.get("user")),
             ("password", self.secrets.get("password")),
             ("database", options.get("database")),
+            ("ssl_mode", options.get("ssl_mode", "required")),
         ):
             if value is not None:
                 parts.append(f"{key}={value}")

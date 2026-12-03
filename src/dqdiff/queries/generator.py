@@ -19,7 +19,7 @@ class QueryGenerator:
         if ref.table is None:
             raise MappingValidationError("table or query is required")
         parts = [ref.database, ref.table] if ref.database else [ref.table]
-        return ".".join(dialect.quote(part) for part in parts)
+        return ".".join(dialect.quote(dialect.table_identifier(part)) for part in parts)
 
     def predicate_sql(
         self,

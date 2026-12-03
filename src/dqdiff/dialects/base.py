@@ -12,6 +12,9 @@ class Dialect(ABC):
     @abstractmethod
     def quote(self, identifier: str) -> str: ...
 
+    def table_identifier(self, identifier: str) -> str:
+        return identifier
+
     def limit_sql(self, sql: str, rows: int) -> str:
         return f"SELECT * FROM ({sql}) AS __dqdiff_limit LIMIT {rows}"
 

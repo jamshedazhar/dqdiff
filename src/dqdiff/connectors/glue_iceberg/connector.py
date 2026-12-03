@@ -2,6 +2,7 @@ import duckdb
 
 from dqdiff.config.models import ConnectionConfig
 from dqdiff.connectors.duckdb_base import DuckDBCatalogBase
+from dqdiff.connectors.shared import load_extension
 
 
 class GlueIcebergConnector(DuckDBCatalogBase):
@@ -11,7 +12,7 @@ class GlueIcebergConnector(DuckDBCatalogBase):
         super().__init__(connection, secrets)
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
-        connection.execute("LOAD iceberg")
+        load_extension(connection, "iceberg", "iceberg")
         region = self.config.options.get("region")
         suffix = f", REGION '{region}'" if region else ""
         connection.execute(
@@ -19,8 +20,12 @@ class GlueIcebergConnector(DuckDBCatalogBase):
         )
 
     def attach_sql(self) -> str:
-        account = self.config.options.get("account_id", "")
+        account = str(self.config.options.get("account_id") or ":")
         return (
-            f"ATTACH '{account}' AS \"{self.catalog_alias}\" "
+            f'ATTACH {_literal(account)} AS "{self.catalog_alias}" '
             f"(TYPE iceberg, ENDPOINT_TYPE 'glue', SECRET s3, READ_ONLY true)"
         )
+
+
+def _literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"

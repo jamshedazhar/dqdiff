@@ -50,12 +50,34 @@ def _description_type(description: object) -> str:
     return "VARCHAR"
 
 
+def _arrow_type(data_type: str) -> pa.DataType:
+    if data_type in {"BIGINT", "INTEGER", "SMALLINT"}:
+        return pa.int64()
+    if (
+        data_type == "NUMBER"
+        or data_type.startswith("DECIMAL")
+        or data_type
+        in {
+            "DOUBLE",
+            "FLOAT",
+        }
+    ):
+        return pa.float64()
+    if data_type in {"DATE", "TIMESTAMP"}:
+        return pa.timestamp("us")
+    if data_type == "BLOB":
+        return pa.binary()
+    return pa.string()
+
+
 def oracle_type(data_type: str, precision: int | None, scale: int | None) -> str:
     base = data_type.upper()
     if base == "NUMBER":
         if precision is None:
             return "DOUBLE"
         if not scale:
+            if precision > 18:
+                return f"DECIMAL({precision},0)"
             if precision > 9:
                 return "BIGINT"
             return "INTEGER" if precision > 4 else "SMALLINT"
@@ -94,6 +116,7 @@ class OracleConnector(Connector):
             password=self.secrets.get("password", ""),
             dsn=self.config.options.get("dsn"),
         )
+        self._client.fetch_lobs = False
         cursor = self._client.cursor()
         try:
             cursor.execute("ALTER SESSION SET TIME_ZONE = 'UTC'")
@@ -120,9 +143,10 @@ class OracleConnector(Connector):
                 cursor.execute(query_schema_sql(ref, as_keyword=False))
                 return [
                     ColumnInfo(
-                        description[0],
+                        description[0].lower(),
                         _description_type(description),
                         True,
+                        physical_name=description[0],
                     )
                     for description in cursor.description or ()
                 ]
@@ -144,7 +168,12 @@ class OracleConnector(Connector):
         finally:
             cursor.close()
         return [
-            ColumnInfo(name, oracle_type(data_type, precision, scale), nullable == "Y")
+            ColumnInfo(
+                name.lower(),
+                oracle_type(data_type, precision, scale),
+                nullable == "Y",
+                physical_name=name,
+            )
             for name, data_type, precision, scale, nullable in rows
         ]
 
@@ -167,7 +196,14 @@ class OracleConnector(Connector):
         first_rows = cursor.fetchmany(self.fetch_size)
         first = convert(first_rows) if first_rows else None
         schema = (
-            first.schema if first is not None else pa.schema([(name, pa.null()) for name in names])
+            first.schema
+            if first is not None
+            else pa.schema(
+                [
+                    (description[0], _arrow_type(_description_type(description)))
+                    for description in cursor.description or ()
+                ]
+            )
         )
 
         def batches():
@@ -193,7 +229,10 @@ class OracleConnector(Connector):
         if ref.query is not None:
             table = query_table_sql(ref, as_keyword=False)
         else:
-            names = [self._owner(ref), ref.table]
+            table_name = ref.table
+            if not self.config.options.get("case_sensitive"):
+                table_name = table_name.upper()
+            names = [self._owner(ref), table_name]
             table = ".".join(quote(name) for name in names)
         return batched_in_scan(
             self.execute_arrow,

@@ -16,6 +16,9 @@ def _decimal_format(scale: int) -> str:
 class OracleDialect(DuckDBDialect):
     name = "oracle"
 
+    def table_identifier(self, identifier: str) -> str:
+        return identifier.upper()
+
     def limit_sql(self, sql: str, rows: int) -> str:
         return f"SELECT * FROM ({sql}) __dqdiff_limit FETCH FIRST {rows} ROWS ONLY"
 

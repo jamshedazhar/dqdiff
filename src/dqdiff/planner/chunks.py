@@ -54,8 +54,12 @@ def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
     if ref.table is None:
         raise ChunkPlanningError("table or query is required")
     quote_fn = dialect.quote if dialect else quote
-    parts = [ref.database, ref.table] if ref.database else [ref.table]
-    return ".".join(quote_fn(part) for part in parts)
+    names = (
+        [dialect.table_identifier(part) for part in (ref.database, ref.table)]
+        if dialect and ref.database
+        else [dialect.table_identifier(ref.table) if dialect else ref.table]
+    )
+    return ".".join(quote_fn(part) for part in names)
 
 
 def fetch(connector: Connector, sql: str) -> list[dict]:

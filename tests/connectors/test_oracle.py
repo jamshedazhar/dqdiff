@@ -8,7 +8,7 @@ import pytest
 
 from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo
-from dqdiff.connectors.oracle.connector import OracleConnector
+from dqdiff.connectors.oracle.connector import OracleConnector, oracle_type
 from dqdiff.connectors.oracle.dialect import OracleDialect
 from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.errors import ConnectorNotInstalledError
@@ -70,6 +70,42 @@ def test_connect_opens_read_only_transaction(monkeypatch):
     assert instance._client is client
 
 
+def test_connect_disables_lob_objects(monkeypatch):
+    cursor = FakeCursor()
+    client = FakeClient(cursor)
+    module = types.ModuleType("oracledb")
+    module.connect = lambda **kwargs: client
+    monkeypatch.setitem(sys.modules, "oracledb", module)
+
+    connector().connect()
+
+    assert client.fetch_lobs is False
+
+
+def test_large_number_precision_is_not_bigint():
+    assert oracle_type("NUMBER", 38, 0) == "DECIMAL(38,0)"
+    assert oracle_type("NUMBER", 18, 0) == "BIGINT"
+
+
+def test_empty_oracle_result_keeps_typed_schema(monkeypatch):
+    module = types.ModuleType("oracledb")
+    module.DB_TYPE_NUMBER = 1
+    module.DB_TYPE_DATE = 2
+    module.DB_TYPE_BINARY_DOUBLE = 3
+    module.DB_TYPE_BINARY_FLOAT = 4
+    module.DB_TYPE_BLOB = 5
+    monkeypatch.setitem(sys.modules, "oracledb", module)
+    cursor = FakeCursor(description=[("ID", 1), ("NAME", 99)])
+    instance = connector()
+    instance._client = FakeClient(cursor)
+
+    schema = instance.execute_arrow("SELECT id, name FROM orders").schema
+
+    assert [field.name for field in schema] == ["ID", "NAME"]
+    assert schema.field("ID").type == pa.float64()
+    assert schema.field("NAME").type == pa.string()
+
+
 def test_get_columns_maps_oracle_types():
     cursor = FakeCursor(
         rows=[
@@ -90,6 +126,8 @@ def test_get_columns_maps_oracle_types():
         "VARCHAR",
         "TIMESTAMP",
     ]
+    assert [column.name for column in columns] == ["id", "amt", "name", "created"]
+    assert [column.physical for column in columns] == ["ID", "AMT", "NAME", "CREATED"]
     assert cursor.bind == {"owner": "SALES", "table_name": "ORDERS"}
 
 
@@ -136,6 +174,18 @@ def test_scan_by_keys_batches_in_queries(monkeypatch):
     assert '"SALES"."ORDERS"' in captured[0]
     assert "DATE '2026-12-01'" in captured[0]
     assert "IN ((1, DATE '2026-12-01'), (2, DATE '2026-12-01'))" in captured[0]
+
+
+def test_oracle_table_names_are_upper_cased():
+    from dqdiff.config.models import SourceRef
+    from dqdiff.queries.generator import QueryGenerator
+
+    sql = QueryGenerator().relation_sql(
+        SourceRef(connection="oracle", database="sales", table="orders"),
+        OracleDialect(),
+    )
+
+    assert sql == '"SALES"."ORDERS"'
 
 
 def test_dialect_uses_standard_hash_and_to_char():

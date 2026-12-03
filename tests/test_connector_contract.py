@@ -5,8 +5,10 @@ from dqdiff.config.models import ConnectionConfig, SourceRef
 from dqdiff.connectors.base import ColumnInfo, Partition
 from dqdiff.connectors.fake import FakeConnector
 from dqdiff.connectors.registry import ConnectorRegistry
+from dqdiff.connectors.shared import load_extension
 from dqdiff.dialects.base import Dialect
 from dqdiff.dialects.registry import DialectRegistry
+from dqdiff.errors import ConnectorNotInstalledError
 
 
 class StubDialect(Dialect):
@@ -77,6 +79,15 @@ def test_list_partitions():
     c = connector()
 
     assert c.list_partitions(source()) == [Partition({"dt": "2026-12-01"})]
+
+
+def test_missing_extension_error_names_the_fix():
+    class Connection:
+        def execute(self, sql):
+            raise RuntimeError("not found")
+
+    with pytest.raises(ConnectorNotInstalledError, match=r"INSTALL mssql"):
+        load_extension(Connection(), "mssql", "mssql")
 
 
 def test_registry_creates_registered_connector():

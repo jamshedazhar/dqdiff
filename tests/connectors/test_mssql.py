@@ -42,6 +42,18 @@ def test_rowversion_maps_to_bigint(monkeypatch):
     assert columns[0].type_name == "BIGINT"
 
 
+def test_datetime2_is_not_rowversion(monkeypatch):
+    monkeypatch.setattr(
+        DuckDBCatalogBase,
+        "get_columns",
+        lambda self, ref: [ColumnInfo("created", "DATETIME2")],
+    )
+
+    columns = connector().get_columns(SourceRef(connection="mssql", table="orders"))
+
+    assert columns[0].type_name == "DATETIME2"
+
+
 def test_execute_arrow_uses_mssql_scan():
     instance = connector()
     connection = FakeDuckDBConnection()

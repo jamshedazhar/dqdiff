@@ -29,6 +29,20 @@ def test_glue_hive_attach_and_dialect():
     assert "READ_ONLY true" in connector.attach_sql()
 
 
+def test_glue_hive_attach_uses_account_and_catalog():
+    connector = GlueHiveConnector(
+        ConnectionConfig(
+            type="glue_hive",
+            options={"region": "us-east-1", "account_id": "123", "catalog": "sales"},
+        ),
+        {},
+    )
+
+    sql = connector.attach_sql()
+    assert "'123:sales'" in sql
+    assert "TYPE glue" in sql
+
+
 def test_glue_iceberg_attach_and_dialect():
     connector = GlueIcebergConnector(
         ConnectionConfig(
