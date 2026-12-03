@@ -21,6 +21,7 @@ from dqdiff.runtime.paths import staging_root as run_staging_root
 from dqdiff.runtime.staging import StagingArea
 from dqdiff.schema.diff import compare_schemas
 from dqdiff.schema.normalize import normalize_columns
+from dqdiff.security.redact import redact_text
 from dqdiff.state.store import StateStore
 
 
@@ -109,8 +110,9 @@ class Orchestrator:
                 try:
                     outcomes.append(self._run_table(table, run_id, staging, guard, resume))
                 except Exception as exc:
-                    self.state.set_table_status(run_id, table.name, "error", str(exc))
-                    outcomes.append(TableOutcome(table.name, "error", error=str(exc)))
+                    message = redact_text(str(exc), self.secrets)
+                    self.state.set_table_status(run_id, table.name, "error", message)
+                    outcomes.append(TableOutcome(table.name, "error", error=message))
             status = _run_status(outcomes)
             self.state.finish_run(run_id, status)
             return RunReport(run_id, status, outcomes)
@@ -118,17 +120,18 @@ class Orchestrator:
             staging.cleanup()
 
     def _run_table(self, table, run_id, staging, guard, resume):
+        self.state.upsert_table(run_id, table.name, table.effective_mode)
         source_config = self.config.connections[table.source.connection]
         destination_config = self.config.connections[table.destination.connection]
-        source_connector = self.connectors.create(
-            source_config, self.secrets.get(table.source.connection, {})
-        )
-        destination_connector = self.connectors.create(
-            destination_config, self.secrets.get(table.destination.connection, {})
-        )
+        source_connector = None
+        destination_connector = None
         try:
-            source_connector.connect()
-            destination_connector.connect()
+            source_connector = self.connectors.open(
+                source_config, self.secrets.get(table.source.connection, {})
+            )
+            destination_connector = self.connectors.open(
+                destination_config, self.secrets.get(table.destination.connection, {})
+            )
             source_dialect = self.dialects.get(source_connector.dialect_name)
             destination_dialect = self.dialects.get(destination_connector.dialect_name)
             source_columns = normalize_columns(
@@ -245,8 +248,10 @@ class Orchestrator:
             self.state.set_table_status(run_id, table.name, outcome.status)
             return outcome
         finally:
-            source_connector.close()
-            destination_connector.close()
+            if source_connector is not None:
+                source_connector.close()
+            if destination_connector is not None:
+                destination_connector.close()
 
     def _resume_outcome(self, run_id: str, table_name: str) -> TableOutcome:
         prior = self.state.table_result(run_id, table_name) or {

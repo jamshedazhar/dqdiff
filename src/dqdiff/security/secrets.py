@@ -34,3 +34,6 @@ class SecretResolver:
                 f"connection {name!r} is missing secrets: {', '.join(missing)}"
             )
         return resolved
+
+    def resolve_all(self, connections: Mapping[str, ConnectionConfig]) -> dict[str, dict[str, str]]:
+        return {name: self.resolve(name, connection) for name, connection in connections.items()}

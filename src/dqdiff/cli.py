@@ -17,6 +17,7 @@ from dqdiff.engine.orchestrator import Orchestrator, RunReport
 from dqdiff.report.summary import format_summary
 from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.runtime.paths import staging_root
+from dqdiff.security.secrets import SecretResolver
 from dqdiff.state.store import StateStore
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -102,6 +103,7 @@ def run(
         connectors.load_entry_points()
         dialects = DialectRegistry()
         dialects.load_entry_points()
+        secrets = SecretResolver().resolve_all(config)
         orchestrator = Orchestrator(
             config,
             store,
@@ -109,6 +111,7 @@ def run(
             dialects,
             session,
             DuckDiffEngine(session),
+            secrets=secrets,
         )
         report = orchestrator.run(run_id or uuid.uuid4().hex[:12], resume=resume)
         typer.echo(format_summary(report))
