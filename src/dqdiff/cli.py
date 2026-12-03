@@ -16,6 +16,7 @@ from dqdiff.engine.compare import DuckDiffEngine
 from dqdiff.engine.orchestrator import Orchestrator, RunReport
 from dqdiff.report.summary import format_summary
 from dqdiff.runtime.duckdb_session import DuckDBSession
+from dqdiff.runtime.paths import staging_root
 from dqdiff.state.store import StateStore
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -124,7 +125,9 @@ def cleanup(
     temp_dir: Annotated[Path, typer.Option("--temp-dir")] = Path(".dqdiff-tmp"),
 ) -> None:
     del state
-    shutil.rmtree(temp_dir / "staging" / run_id, ignore_errors=True)
+    root = staging_root(temp_dir, run_id)
+    if root.exists():
+        shutil.rmtree(root)
     typer.echo(f"cleaned run {run_id}")
 
 

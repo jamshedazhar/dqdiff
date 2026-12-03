@@ -1,3 +1,4 @@
+import datetime as dt
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import ClassVar
@@ -10,6 +11,19 @@ class Dialect(ABC):
 
     @abstractmethod
     def quote(self, identifier: str) -> str: ...
+
+    def literal(self, value: object) -> str:
+        if value is None:
+            return "NULL"
+        if isinstance(value, bool):
+            return "1" if value else "0"
+        if isinstance(value, (int, float)):
+            return str(value)
+        if isinstance(value, dt.datetime):
+            return "'" + value.isoformat(sep=" ") + "'"
+        if isinstance(value, (dt.date, dt.time)):
+            return "'" + value.isoformat() + "'"
+        return "'" + str(value).replace("'", "''") + "'"
 
     @abstractmethod
     def canonical_cast(self, expr: str, column: ColumnInfo) -> str: ...

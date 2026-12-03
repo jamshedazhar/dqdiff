@@ -10,6 +10,11 @@ class MySQLDialect(DuckDBDialect):
     def quote(self, identifier: str) -> str:
         return "`" + identifier.replace("`", "``") + "`"
 
+    def literal(self, value: object) -> str:
+        if isinstance(value, str):
+            return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
+        return super().literal(value)
+
     def hash(self, expr: str, algorithm: str) -> str:
         if algorithm == "md5":
             return f"MD5({expr})"

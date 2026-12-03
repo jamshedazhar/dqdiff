@@ -32,7 +32,7 @@ class QueryGenerator:
             return f"{column} IS NULL"
         if predicate.value is None:
             raise MappingValidationError(f"predicate {predicate.column!r} has no value")
-        return f"{column} {predicate.op} {sql_literal(predicate.value)}"
+        return f"{column} {predicate.op} {dialect.literal(predicate.value)}"
 
     def where_sql(
         self,

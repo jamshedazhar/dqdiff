@@ -49,6 +49,27 @@ def test_summary_format():
     assert "different=3" in text
 
 
+def test_cleanup_rejects_path_traversal(tmp_path):
+    victim = tmp_path.parent / "victim-dir"
+    victim.mkdir()
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "cleanup",
+            "--state",
+            str(tmp_path / "state.duckdb"),
+            "--run-id",
+            "../victim-dir",
+            "--temp-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert victim.exists()
+
+
 def test_cleanup_removes_run_staging(tmp_path):
     run_dir = tmp_path / "staging" / "r1"
     run_dir.mkdir(parents=True)

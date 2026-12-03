@@ -14,6 +14,9 @@ class ConnectorRegistry:
     def register(self, connector_type: str, factory: ConnectorFactory) -> None:
         self._factories[connector_type] = factory
 
+    def registered_types(self) -> set[str]:
+        return set(self._factories)
+
     def create(self, connection: ConnectionConfig, secrets: dict[str, str]) -> Connector:
         connector_type = CONNECTOR_ALIASES.get(connection.type, connection.type)
         try:

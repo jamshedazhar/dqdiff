@@ -248,6 +248,19 @@ def test_resume_preserves_mismatch_counts(tmp_path):
     session.close()
 
 
+def test_run_rejects_path_traversal_run_id(tmp_path):
+    orchestrator, state, session, _ = build(
+        tmp_path,
+        {"id": [1], "name": ["a"]},
+        {"id": [1], "name": ["a"]},
+    )
+
+    with pytest.raises(ValueError, match="run_id"):
+        orchestrator.run(run_id="../victim")
+    state.close()
+    session.close()
+
+
 def test_resume_rejects_unknown_run(tmp_path):
     orchestrator, state, session, _ = build(
         tmp_path,

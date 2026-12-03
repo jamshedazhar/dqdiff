@@ -31,6 +31,15 @@ def test_accepts_read_only_queries(sql):
         "SELECT * FROM orders ORDER BY id",
         "SELECT * FROM orders LIMIT 10",
         "SELECT * FROM orders -- comment\n; DROP TABLE orders",
+        "SELECT '--' AS a; DROP TABLE orders",
+        "SELECT '/*' AS a; DROP TABLE orders; SELECT '*/' AS b",
+        "SELECT 1 /*!50000 ; DROP TABLE orders */",
+        "SELECT * INTO backup FROM orders",
+        "SELECT * INTO OUTFILE '/tmp/x' FROM orders",
+        "SELECT * FROM orders FOR UPDATE",
+        "EXPORT DATABASE '/tmp/x'",
+        "IMPORT DATABASE '/tmp/x'",
+        "CHECKPOINT",
     ],
 )
 def test_rejects_unsafe_queries(sql):
@@ -46,8 +55,15 @@ def test_where_rejects_statement_chaining():
     validate_predicate("dt = '2026-12-01'")
     validate_predicate("note = 'drop table x'")
 
-    with pytest.raises(MappingValidationError):
-        validate_predicate("1 = 1; DROP TABLE orders")
+    for sql in (
+        "1 = 1; DROP TABLE orders",
+        "dt = '--' OR 1=1; DROP TABLE orders",
+        "1=1) UNION SELECT * FROM secrets --",
+        "1=1 /*!50000 OR 1=1 */",
+        "1=1 #",
+    ):
+        with pytest.raises(MappingValidationError):
+            validate_predicate(sql)
 
 
 def test_mapping_loader_rejects_unsafe_query(tmp_path: Path):

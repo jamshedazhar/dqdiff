@@ -12,6 +12,14 @@ class ColumnPlan:
     destination: LogicalColumn
 
 
+def compared_names(table: TableMapping, source_columns: list[LogicalColumn]) -> frozenset[str]:
+    key = set(table.key or ())
+    excluded = set(table.exclude_columns) | set(table.compare.ignore)
+    if table.compare.columns:
+        return frozenset(set(table.compare.columns) - excluded - key)
+    return frozenset({column.name for column in source_columns} - key - excluded)
+
+
 @dataclass(frozen=True)
 class ComparisonPlan:
     key: tuple[str, ...]

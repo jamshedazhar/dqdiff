@@ -5,16 +5,19 @@ from dataclasses import dataclass, field
 
 import psutil
 
-from dqdiff.config.models import MappingConfig
+from dqdiff.config.models import CONNECTOR_TYPES, MappingConfig
+from dqdiff.config.validation import validate_mapping
 from dqdiff.connectors.registry import ConnectorRegistry
 from dqdiff.dialects.registry import DialectRegistry
 from dqdiff.engine.compare import DiffEngine, Drilldown
 from dqdiff.engine.fingerprint import FingerprintEngine
-from dqdiff.engine.plan import ComparisonPlan
+from dqdiff.engine.plan import ComparisonPlan, compared_names
 from dqdiff.planner.chunks import Chunk, plan_chunks
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.runtime.memory_guard import MemoryGuard
+from dqdiff.runtime.paths import safe_run_id
+from dqdiff.runtime.paths import staging_root as run_staging_root
 from dqdiff.runtime.staging import StagingArea
 from dqdiff.schema.diff import compare_schemas
 from dqdiff.schema.normalize import normalize_columns
@@ -51,6 +54,10 @@ class Orchestrator:
         diff_engine: DiffEngine,
         secrets: dict[str, dict[str, str]] | None = None,
     ) -> None:
+        validate_mapping(
+            config,
+            known_connector_types=set(CONNECTOR_TYPES) | connectors.registered_types(),
+        )
         self.config = config
         self.state = state
         self.connectors = connectors
@@ -65,6 +72,7 @@ class Orchestrator:
         return hashlib.md5(payload.encode()).hexdigest()
 
     def run(self, run_id: str, resume: bool = False) -> RunReport:
+        run_id = safe_run_id(run_id)
         config_hash = self._config_hash()
         if not resume:
             self.state.create_run(
@@ -86,8 +94,11 @@ class Orchestrator:
                 raise ValueError("cannot resume: hash configuration changed")
             self.state.reset_in_progress(run_id)
 
-        staging_root = self.config.runtime.temp_dir / "staging" / run_id
-        staging = StagingArea(self.session, staging_root, pysecrets.token_urlsafe(24))
+        staging = StagingArea(
+            self.session,
+            run_staging_root(self.config.runtime.temp_dir, run_id),
+            pysecrets.token_urlsafe(24),
+        )
         guard = MemoryGuard(
             lambda: psutil.Process().memory_info().rss,
             self.config.runtime.rss_guard_percent,
@@ -135,9 +146,16 @@ class Orchestrator:
                 self.state.set_table_status(run_id, table.name, "schema_only")
                 return TableOutcome(table.name, "schema_only")
 
+            key = list(table.key or ())
+            compared = set(compared_names(table, source_columns))
+            if not schema.is_compatible(compared, set(key)):
+                if table.compare.allow_schema_mismatch:
+                    self.state.set_table_status(run_id, table.name, "schema_warning")
+                else:
+                    self.state.set_table_status(run_id, table.name, "incompatible")
+                    return TableOutcome(table.name, "incompatible")
+
             plan = ComparisonPlan.build(table, source_columns, destination_columns)
-            key = list(plan.key)
-            compared = set(plan.compared)
             source_active = list(plan.source_active)
             destination_active = list(plan.destination_active)
             source_drill = list(plan.source_drill)
@@ -148,12 +166,6 @@ class Orchestrator:
                     "ignore": [],
                 }
             )
-            if not schema.is_compatible(compared, set(key)):
-                if table.compare.allow_schema_mismatch:
-                    self.state.set_table_status(run_id, table.name, "schema_warning")
-                else:
-                    self.state.set_table_status(run_id, table.name, "incompatible")
-                    return TableOutcome(table.name, "incompatible")
 
             if resume and not self.state.pending_chunks(run_id, table.name):
                 return self._resume_outcome(run_id, table.name)
