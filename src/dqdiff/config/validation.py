@@ -1,0 +1,45 @@
+from dqdiff.config.models import (
+    CONNECTOR_ALIASES,
+    CONNECTOR_TYPES,
+    MappingConfig,
+)
+from dqdiff.errors import MappingValidationError
+
+
+def connector_type(value: str) -> str:
+    return CONNECTOR_ALIASES.get(value, value)
+
+
+def validate_mapping(
+    config: MappingConfig,
+    known_connector_types: set[str] | None = None,
+) -> None:
+    known = known_connector_types or set(CONNECTOR_TYPES)
+    seen: set[str] = set()
+
+    for table in config.tables:
+        if table.name in seen:
+            raise MappingValidationError(f"duplicate table mapping: {table.name}")
+        seen.add(table.name)
+
+        for side_name, ref in (("source", table.source), ("destination", table.destination)):
+            connection = config.connections.get(ref.connection)
+            if connection is None:
+                raise MappingValidationError(
+                    f"table {table.name!r} {side_name} references unknown connection "
+                    f"{ref.connection!r}"
+                )
+            if connector_type(connection.type) not in known:
+                raise MappingValidationError(
+                    f"connection {ref.connection!r} has unknown connector type {connection.type!r}"
+                )
+
+    runtime = config.runtime
+    if runtime.rss_guard_percent < 50 or runtime.rss_guard_percent > 90:
+        raise MappingValidationError("rss_guard_percent must be between 50 and 90")
+    if runtime.threads < 1:
+        raise MappingValidationError("threads must be positive")
+    if runtime.max_rows_per_chunk < 1:
+        raise MappingValidationError("max_rows_per_chunk must be positive")
+    if runtime.hash_version < 1:
+        raise MappingValidationError("hash_version must be positive")
