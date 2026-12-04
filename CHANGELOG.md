@@ -13,3 +13,4 @@ Initial release.
 - Paimon uses the Rust Arrow SQLContext directly; no pandas or numpy dependency.
 - Smaller install profiles: PyArrow 26, no DataFusion/pandas/numpy/polars; core ~145 MB.
 - Packaging uses the `uv_build` backend instead of setuptools.
+- Apache-2.0 license.

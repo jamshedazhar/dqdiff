@@ -13,7 +13,7 @@ def test_project_metadata_is_publishable():
 
     assert project["name"] == "dqdiff"
     assert project["readme"] == "README.md"
-    assert project["license"] == "MIT"
+    assert project["license"] == "Apache-2.0"
     assert project["requires-python"] == ">=3.12,<3.14"
     assert "Programming Language :: Python :: 3.11" not in project["classifiers"]
     assert "Programming Language :: Python :: 3.12" in project["classifiers"]

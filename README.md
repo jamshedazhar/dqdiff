@@ -100,3 +100,7 @@ uv run ty check
 ```
 
 Live tests are opt-in with `@pytest.mark.live`; scale tests are opt-in with `@pytest.mark.scale`.
+
+## License
+
+Apache License 2.0. See `LICENSE`.

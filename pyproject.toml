@@ -3,7 +3,7 @@ name = "dqdiff"
 version = "0.1.0"
 description = "Schema and row-level data comparison across databases and lakehouses"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Jamshed" }]
