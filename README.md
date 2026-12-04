@@ -22,7 +22,7 @@ pip install "dqdiff[oracle]"      # python-oracledb
 
 Glue Hive/Iceberg, SQL Server, PostgreSQL, and MySQL use DuckDB extensions. DuckDB installs them on first `LOAD`; if extension auto-install is disabled, run the matching `INSTALL <extension>;` command. `dqdiff connectors list` reports the correct action.
 
-All connectors return Arrow `RecordBatchReader` objects. Paimon uses the Rust Arrow SQL context directly, and no dqdiff extra installs pandas or numpy. A core install is about 145 MB; the Paimon extra is about 417 MB; all extras are about 469 MB.
+All connectors return Arrow `RecordBatchReader` objects. Paimon uses the Rust Arrow SQL context directly, and no dqdiff extra installs pandas or numpy. A core install is about 145 MB; the Paimon extra is about 417 MB; all runtime extras are about 429 MB.
 
 `dqdiff` runs on Windows, Linux, and macOS with Python 3.12–3.13.
 

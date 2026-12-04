@@ -27,7 +27,7 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 | Packaging | `uv_build` wheel + sdist, `twine check`, `check-wheel-contents`, `pyroma 10/10` |
 | Clean wheel install | CLI, import, `pip check`, connector hints pass |
 | Dependency audit | no known vulnerabilities with all extras installed |
-| Install size | core ~145 MB; Paimon extra ~417 MB; all extras ~469 MB (no pandas/numpy/DataFusion) |
+| Install size | core ~145 MB; Paimon extra ~417 MB; all runtime extras ~429 MB (no pandas/numpy/DataFusion) |
 
 ## Fixes made for release
 
