@@ -93,12 +93,13 @@ The harness writes Markdown and a sibling JSON file. Treat both as generated art
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
 - Commit author and committer email is `5338503+jamshedazhar@users.noreply.github.com`.
 - Run the full checks before pushing.
+- Open a pull request for changes. Direct pushes to `main` are blocked.
 - Do not force-push or rewrite shared history without explicit approval.
 - CI must pass on Windows, Linux 3.12/3.13, and the package job.
 
 ## Release
 
-Keep the version in `pyproject.toml` and `src/dqdiff/__init__.py` equal, update `CHANGELOG.md`, and push a `v<version>` tag. The `release.yml` workflow checks that the tag matches the package version, builds the distribution, and publishes to PyPI through trusted publishing with the `pypi` environment. No PyPI token is stored in the repository.
+Keep the version in `pyproject.toml` and `src/dqdiff/__init__.py` equal and update `CHANGELOG.md`. A push to `main` creates the matching `v<version>` tag when it does not exist and dispatches `release.yml`. That workflow checks the tag against the package version, builds the distribution, and publishes to PyPI through trusted publishing with the `pypi` environment. A push with an existing version tag reuses the tag and does not publish again. No PyPI token is stored in the repository.
 
 ## Versioning
 
