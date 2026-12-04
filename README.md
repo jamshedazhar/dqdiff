@@ -84,12 +84,11 @@ Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hiv
 
 ## Documentation
 
-- Design spec: `docs/superpowers/specs/2026-12-03-cross-source-duckdb-diff-design.md`
-- Implementation plan: `docs/superpowers/plans/2026-12-03-cross-source-diff-orchestrator-plan.md`
-- ADR: `docs/adr/0001-dqdiff-cross-source-parity.md`
-- Hash contract: `docs/rfc/0001-dqdiff.md`
 - Connector matrix: `docs/connectors.md`
 - Scale validation: `docs/scale.md`
+- Release validation: `docs/validation/2026-12-04-release-validation.md`
+- E2E validation: `docs/validation/e2e.md`
+- E2E benchmark: `docs/validation/e2e-benchmark.md`
 
 ## Development
 
