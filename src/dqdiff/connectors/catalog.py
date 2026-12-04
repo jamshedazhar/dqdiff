@@ -29,7 +29,7 @@ CONNECTORS = (
         "paimon",
         "paimon",
         "paimon",
-        modules=("pypaimon", "alibabacloud_dlfnext20250310"),
+        modules=("pypaimon_rust", "alibabacloud_dlfnext20250310"),
         extensions=(),
     ),
     ConnectorSpec("mssql", "tsql", "mssql", extensions=("mssql",)),

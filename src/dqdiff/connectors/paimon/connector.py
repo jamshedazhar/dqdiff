@@ -77,10 +77,9 @@ class PaimonConnector(Connector):
         if self.query_engine == "submit_query":
             self._executor = self._build_executor()
             return
-        from pypaimon import CatalogFactory, SQLContext
+        from pypaimon_rust.datafusion import SQLContext
 
         options = self._options()
-        CatalogFactory.create(options)
         context = SQLContext()
         context.register_catalog("paimon", options)
         context.set_current_catalog("paimon")

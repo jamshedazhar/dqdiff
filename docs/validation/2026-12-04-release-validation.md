@@ -21,12 +21,13 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 | Real MaxCompute | **1 passed** — clean + mismatch, table dropped |
 | AWS Glue Hive | **passed** — created a disposable S3 prefix and Glue table, compared clean/mismatch, deleted both |
 | AWS Glue Iceberg | **passed** — created a disposable PyIceberg/Glue table, compared clean/mismatch, deleted table and prefix |
-| DLF Paimon | **passed** — created a disposable database/table in `test_jam`, compared clean/mismatch, dropped database |
+| DLF Paimon | **passed** — disposable table created with a PyPaimon writer helper, compared clean/mismatch with dqdiff's Rust SQLContext on PyArrow 26, then dropped |
 | 100M-row scale | **passed** - 20 chunks, clean, 4m25s, no staging left |
 | 3,000-table scale | **passed** — clean, ~4m28s shared-connection benchmark |
-| Packaging | wheel + sdist build, `twine check`, `check-wheel-contents`, `pyroma 10/10` |
+| Packaging | `uv_build` wheel + sdist, `twine check`, `check-wheel-contents`, `pyroma 10/10` |
 | Clean wheel install | CLI, import, `pip check`, connector hints pass |
-| Core dependency audit | no known vulnerabilities in a clean wheel install |
+| Dependency audit | no known vulnerabilities with all extras installed |
+| Install size | core ~145 MB; Paimon extra ~417 MB; all extras ~469 MB (no pandas/numpy/DataFusion) |
 
 ## Fixes made for release
 
@@ -39,7 +40,8 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 - `connectors list` now prints `INSTALL <extension>;` for extension-only connectors and pip extras only for SDK connectors.
 - Added cross-platform GitHub Actions, a Bash Podman validation script, release metadata, changelog, and security notes.
 - Added `ty` type checking with zero errors, Ruff at line length 120, and a 2026-12-01 dependency-resolution cutoff.
-- Pinned Paimon 2.x (`pypaimon[sql]>=2.1,<3`); the lock resolves Paimon 2.1.1 and DataFusion 54.1.0.
+- Switched Paimon to the Rust Arrow SQLContext (`pypaimon-rust 0.5.0`); the install profile no longer contains pandas, numpy, polars, pypaimon, or DataFusion. PyArrow is now 26.0.1.
+- Switched packaging from setuptools to `uv_build`; the wheel contains code only, while the sdist contains tests, docs, examples, and validation scripts.
 - Added live Postgres/MySQL/MSSQL TLS verification tests.
 - Lock resolution is capped at `2026-12-01T00:00:00Z`; Python support is `>=3.12,<3.14`.
 
@@ -54,7 +56,7 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 ## Residual risks
 
 - Public DLF access is in public beta; configure `enable.openapi=true` and `oss_endpoint` as documented.
-- `pypaimon` pins `pyarrow<20` and `fsspec<2026`; the resulting advisories are documented in `SECURITY.md`.
+- Paimon now uses `pypaimon-rust` only; pandas/numpy/fsspec are not installed by any dqdiff extra.
 - MSSQL positive TLS trust requires a certificate trusted by the host OS; the live test verifies rejection of the container's self-signed certificate and the explicit trust override.
 - MySQL `TIMESTAMP` and SQL Server `DATETIMEOFFSET` canonicalization depends on the remote session timezone; configure those servers to UTC.
 - Partition chunking trusts connector partition listings; use a key or `where` for critical tables until the live connector proves exhaustive.

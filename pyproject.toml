@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Laptop-scale cross-source schema and data parity"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
 maintainers = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
@@ -20,36 +21,36 @@ classifiers = [
   "Topic :: Database",
 ]
 dependencies = [
-  "duckdb>=2.0,<2.1",
-  "pyarrow>=17",
-  "pydantic>=2.7",
-  "typer>=0.12",
-  "pyyaml>=6",
-  "psutil>=5.9",
+  "duckdb>=2.0.1,<2.1",
+  "pyarrow>=26.0.1",
+  "pydantic>=2.14.4",
+  "typer>=0.29.3",
+  "pyyaml>=6.0.4",
+  "psutil>=7.2.2",
 ]
 
 [project.optional-dependencies]
 glue = []
 iceberg = []
-maxcompute = ["pyodps>=0.13"]
-paimon = ["pypaimon[sql]>=2.1,<3", "alibabacloud-dlfnext20250310>=3.8"]
+maxcompute = ["pyodps>=0.13.3"]
+paimon = ["pypaimon-rust>=0.5,<0.6", "alibabacloud-dlfnext20250310>=3.10.1"]
 mssql = []
-oracle = ["oracledb>=2.0"]
+oracle = ["oracledb>=26.2.0"]
 postgres = []
 mysql = []
 all = [
-  "pyodps>=0.13",
-  "pypaimon[sql]>=2.1,<3",
-  "alibabacloud-dlfnext20250310>=3.8",
-  "oracledb>=2.0",
+  "pyodps>=0.13.3",
+  "pypaimon-rust>=0.5,<0.6",
+  "alibabacloud-dlfnext20250310>=3.10.1",
+  "oracledb>=26.2.0",
 ]
 
 [dependency-groups]
 dev = [
-  "boto3>=1.35",
-  "pytest>=8",
-  "pytest-cov",
-  "ruff>=0.17",
+  "boto3>=1.44.15",
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
+  "ruff>=0.17.6",
   "ty>=0.0.115",
 ]
 
@@ -82,11 +83,18 @@ postgres = "dqdiff.connectors.postgres.dialect:PostgresDialect"
 mysql = "dqdiff.connectors.mysql.dialect:MySQLDialect"
 
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.uv.build-backend]
+source-include = [
+  "CHANGELOG.md",
+  "SECURITY.md",
+  "docs/**",
+  "examples/**",
+  "scripts/**",
+  "tests/**",
+]
 
 [tool.pytest.ini_options]
 addopts = "-m 'not scale'"

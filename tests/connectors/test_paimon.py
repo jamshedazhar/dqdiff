@@ -18,22 +18,9 @@ from dqdiff.errors import ConnectorNotInstalledError, DqdiffError
 def fake_pypaimon(monkeypatch):
     created = {}
 
-    class CatalogFactory:
-        @staticmethod
-        def create(options):
-            created["options"] = options
-            return object()
-
-    class RustReader:
-        def __init__(self, table):
-            self.schema = table.schema
-            self._table = table
-
-        def __iter__(self):
-            return iter(self._table.to_batches())
-
     class SQLContext:
         def register_catalog(self, name, options):
+            created["options"] = options
             created["registered"] = (name, options)
 
         def set_current_catalog(self, name):
@@ -41,19 +28,14 @@ def fake_pypaimon(monkeypatch):
 
         def sql(self, sql):
             created.setdefault("sql", []).append(sql)
-            if "LIMIT 0" in sql:
-                return []
             return pa.table({"id": pa.array([], type=pa.int64())})
 
-        def sql_stream(self, sql):
-            created.setdefault("sql", []).append(sql)
-            created.setdefault("streams", []).append(sql)
-            return RustReader(pa.table({"id": pa.array([], type=pa.int64())}))
-
-    module = types.ModuleType("pypaimon")
-    module.CatalogFactory = CatalogFactory
-    module.SQLContext = SQLContext
-    monkeypatch.setitem(sys.modules, "pypaimon", module)
+    module = types.ModuleType("pypaimon_rust")
+    datafusion = types.ModuleType("pypaimon_rust.datafusion")
+    datafusion.SQLContext = SQLContext
+    module.datafusion = datafusion
+    monkeypatch.setitem(sys.modules, "pypaimon_rust", module)
+    monkeypatch.setitem(sys.modules, "pypaimon_rust.datafusion", datafusion)
     return created
 
 
@@ -188,7 +170,8 @@ def test_submit_query_rejects_truncated_results():
 
 
 def test_missing_pypaimon_reports_extra(monkeypatch):
-    monkeypatch.setitem(sys.modules, "pypaimon", None)
+    monkeypatch.setitem(sys.modules, "pypaimon_rust", None)
+    monkeypatch.setitem(sys.modules, "pypaimon_rust.datafusion", None)
     registry = ConnectorRegistry()
     registry.register("paimon", lambda connection, secrets: PaimonConnector(connection, secrets))
 

@@ -9,7 +9,7 @@ Each connector is an optional subpackage under `src/dqdiff/connectors/<name>/`, 
 | `glue_hive` | DuckDB `INSTALL glue;` | `duckdb` | DuckDB `glue` catalog | `DQDIFF_REAL_AWS` |
 | `glue_iceberg` | DuckDB `INSTALL iceberg;` | `duckdb` | DuckDB `iceberg` with `ENDPOINT_TYPE 'glue'` | `DQDIFF_REAL_AWS` |
 | `maxcompute` | `maxcompute` | `maxcompute` | PyODPS SQL + Arrow tunnel | `DQDIFF_MAXCOMPUTE_LIVE` |
-| `paimon` | `paimon` | `paimon` | PyPaimon DataFusion or DLF `SubmitQuery` | `DQDIFF_REAL_ALIYUN` |
+| `paimon` | `paimon` | `paimon` | Paimon Rust SQLContext or DLF `SubmitQuery` | `DQDIFF_REAL_ALIYUN` |
 | `mssql` | DuckDB `INSTALL mssql;` | `tsql` | DuckDB community `mssql` + `mssql_scan` | `DQDIFF_MSSQL_LIVE` |
 | `oracle` | `oracle` | `oracle` | `python-oracledb` | `DQDIFF_ORACLE_LIVE` |
 | `postgres` | DuckDB `INSTALL postgres;` | `postgres` | DuckDB `postgres_query` | `DQDIFF_POSTGRES_LIVE` |
@@ -32,7 +32,7 @@ For public DLF Paimon access, set `endpoint: https://dlfnext.<region>.aliyuncs.c
 
 ## Paimon engines
 
-- `query_engine: datafusion` (default) uses PyPaimon's local SQL context. Compared columns are read over the network and hashed locally by DuckDB.
+- `query_engine: datafusion` (default) uses the Paimon Rust SQL context directly. Compared columns are read over the network as Arrow batches and hashed locally by DuckDB; no pandas or numpy dependency is installed.
 - `query_engine: submit_query` uses the DLF Next OpenAPI `SubmitQuery`/`GetQuery` pair and reads the returned Arrow/Parquet download URL. It is bounded by `submit_query_limit` (default `10000`) and fails rather than truncating silently.
 
 ## Onboarding checklist
@@ -76,3 +76,5 @@ DQDIFF_PAIMON_ENDPOINT=https://dlfnext.ap-southeast-1.aliyuncs.com \
 DQDIFF_PAIMON_OSS_ENDPOINT=oss-ap-southeast-1.aliyuncs.com \
 uv run pytest tests/integration/test_real_paimon.py -q -m real_aliyun
 ```
+
+The Paimon live test uses PyPaimon only to create its disposable table; the runtime connector uses `pypaimon-rust`. Install `pypaimon==2.1.1` separately if you want to run that setup path.
