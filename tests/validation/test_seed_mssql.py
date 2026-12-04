@@ -20,10 +20,11 @@ def test_container_args_and_connection_options():
     assert options["encrypt"] is True
 
 
-def test_container_name_includes_run_id():
+def test_container_name_includes_run_id(monkeypatch):
     from e2e_lib.config import MssqlConfig
     from e2e_lib.seed_mssql import MssqlSeeder
 
+    monkeypatch.setattr("e2e_lib.seed_mssql.shutil.which", lambda name: "/usr/bin/podman")
     seeder = MssqlSeeder(
         MssqlConfig(
             runtime="podman",
