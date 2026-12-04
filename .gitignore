@@ -19,3 +19,4 @@ staging/
 .coverage
 htmlcov/
 .superpowers/
+.dqdiff-e2e/

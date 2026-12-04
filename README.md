@@ -80,7 +80,7 @@ LOAD duck_diff;
 
 ## Validation
 
-Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon, including TLS server verification. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks.
+Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon, including TLS server verification. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks. The cross-source E2E harness is documented in `docs/validation/e2e.md`.
 
 ## Documentation
 
