@@ -1,5 +1,7 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
 
@@ -281,3 +283,103 @@ class TlcDataset:
 
     def close(self) -> None:
         self._file = None
+
+
+EDGE_COLUMNS = [
+    "id", "part", "flag", "tiny", "small", "int_col", "big_col", "amount", "ratio",
+    "name", "notes", "payload", "event_date", "event_ts", "nullable_int",
+    "nullable_decimal", "nullable_text", "code", "score", "count_col",
+]
+
+
+def _edge_table(rows: int) -> pa.Table:
+    ids = list(range(rows))
+    names = ["héllo-世界", "O'Brien", 'quote"inside', "", None]
+    payloads = [b"\x00\xff", b"", None]
+    dates = [date(1970, 1, 1), date(2024, 2, 29), date(1969, 12, 31), None]
+    timestamps = [
+        datetime(2026, 12, 1, 1, 2, 3, 123456),
+        datetime(1969, 12, 31, 23, 59, 59, 999999),
+        datetime(2038, 1, 19, 3, 14, 7),
+        None,
+    ]
+    ratios = [0.0, -0.0, 1e20, 1.23456789012345]
+    amounts = []
+    for value in ids:
+        amount = Decimal(value) / Decimal(1000)
+        amounts.append(-amount if value % 2 else amount)
+    nullable_decimals = [None if value % 5 == 0 else Decimal(value) / Decimal(100) for value in ids]
+    return pa.Table.from_arrays(
+        [
+            pa.array(ids, pa.int64()),
+            pa.array(["2026-12-01" if value % 2 == 0 else "2026-12-02" for value in ids], pa.string()),
+            pa.array([value % 3 == 0 for value in ids], pa.bool_()),
+            pa.array([value % 101 for value in ids], pa.int8()),
+            pa.array([(value % 2001) - 1000 for value in ids], pa.int16()),
+            pa.array([value * 17 - 50_000 for value in ids], pa.int32()),
+            pa.array([value * 1_000_000_007 for value in ids], pa.int64()),
+            pa.array(amounts, pa.decimal128(38, 9)),
+            pa.array([ratios[value % len(ratios)] for value in ids], pa.float64()),
+            pa.array([names[value % len(names)] for value in ids], pa.string()),
+            pa.array([f"note-{value % 10}-" + ("x" * 100) for value in ids], pa.string()),
+            pa.array([payloads[value % len(payloads)] for value in ids], pa.binary()),
+            pa.array([dates[value % len(dates)] for value in ids], pa.date32()),
+            pa.array([timestamps[value % len(timestamps)] for value in ids], pa.timestamp("us")),
+            pa.array([None if value % 7 == 0 else value for value in ids], pa.int32()),
+            pa.array(nullable_decimals, pa.decimal128(18, 4)),
+            pa.array([None if value % 6 == 0 else f"text-{value}" for value in ids], pa.string()),
+            pa.array([None if value % 11 == 0 else chr(65 + value % 3) for value in ids], pa.string()),
+            pa.array([value / 7 for value in ids], pa.float64()),
+            pa.array([value * 3 for value in ids], pa.int64()),
+        ],
+        names=EDGE_COLUMNS,
+    )
+
+
+class EdgeDataset:
+    name = "edge"
+
+    def __init__(self, light_rows: int) -> None:
+        self.light_rows = light_rows
+        self._base = _edge_table(light_rows)
+
+    def _sources(self) -> dict[str, TableSource]:
+        base = self._base
+        notes_index = base.schema.get_field_index("notes")
+        notes = base["notes"].to_pylist()
+        notes[0] = notes[0] + "-changed"
+        changed = base.set_column(notes_index, "notes", pa.array(notes, pa.string()))
+        removed = changed.filter(pa.array([index != 1 for index in range(changed.num_rows)]))
+        id_index = base.schema.get_field_index("id")
+        added = base.slice(2, 1).set_column(id_index, "id", pa.array([base.num_rows], pa.int64()))
+        bad = pa.concat_tables([removed, added])
+
+        amount_index = base.schema.get_field_index("amount")
+        amount_text = [str(value) if value is not None else None for value in base["amount"].to_pylist()]
+        schema_variant = base.set_column(amount_index, "amount", pa.array(amount_text, pa.string()))
+
+        duplicate = pa.concat_tables([base, base.slice(0, 1)])
+        renamed = base.rename_columns(["full_name" if name == "name" else name for name in base.column_names])
+
+        def source(name: str, table: pa.Table) -> TableSource:
+            return TableSource(
+                name=name,
+                schema=table.schema,
+                rows=table.num_rows,
+                batches=lambda: iter(table.to_batches(max_chunksize=BATCH_SIZE)),
+            )
+
+        return {
+            "e2e_edge_types": source("e2e_edge_types", base),
+            "e2e_edge_types_bad": source("e2e_edge_types_bad", bad),
+            "e2e_edge_types_schema": source("e2e_edge_types_schema", schema_variant),
+            "e2e_edge_types_dup": source("e2e_edge_types_dup", duplicate),
+            "e2e_edge_types_renamed": source("e2e_edge_types_renamed", renamed),
+        }
+
+    def table_sources(self, include_volume: bool) -> dict[str, TableSource]:
+        del include_volume
+        return self._sources()
+
+    def close(self) -> None:
+        self._base = self._base.slice(0, 0)
