@@ -2,7 +2,7 @@
 
 Date: 2026-12-04
 Branch: `main`
-Commit: `dd2d34c`
+Commit: `1802848`
 Region: `ap-southeast-1` for all AWS and DLF validation
 
 ## Current verification
@@ -18,11 +18,11 @@ Local gates on the release commit:
 | Cross-source E2E (default) | **119/119 passed in 436,283 ms**, within the 15-minute target |
 | Cross-source E2E (volume) | **133/133 passed in 980,123 ms**; opt-in suite, above the 15-minute default target |
 
-The default benchmark was produced from clean commit `e072418` (pre-rewrite `7022599`) and the volume benchmark from clean commit `eb485ec` (pre-rewrite `14b564c`); both record `git_dirty: false` and no residual resources. The default report is `e2e-benchmark.md`; the volume report is `e2e-benchmark-volume.md`. The report files retain the pre-rewrite hashes because they are unchanged run artifacts.
+The default and volume benchmarks were run from clean working trees and record `git_dirty: false` with no residual resources. The default report is `e2e-benchmark.md`; the volume report is `e2e-benchmark-volume.md`. The report files retain the commit hashes from those runs; see History rewrite.
 
 ## History rewrite
 
-The initial push was blocked because commit metadata exposed a private email address. Author and committer emails were rewritten to `5338503+jamshedazhar@users.noreply.github.com`; only the email fields changed, so every commit hash changed. The benchmark artifacts retain the pre-rewrite hashes: `7022599` maps to `e072418` and `14b564c` maps to `eb485ec`.
+Commit metadata and paths were rewritten before publication. Author and committer emails use the GitHub noreply address, and the internal ADR, RFC, spec, and plan folders are absent from history. The benchmark reports retain the commit hashes from the runs before those rewrites.
 
 ## Earlier result
 
