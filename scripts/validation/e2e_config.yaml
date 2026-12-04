@@ -1,0 +1,60 @@
+run:
+  datasets: [tpch, tpcds, tlc, edge]
+  benchmark: docs/validation/e2e-benchmark.md
+  artifacts: .dqdiff-e2e
+  keep: false
+  pairs:
+    - {id: hive_to_paimon, source: aws_hive, destination: dlf_paimon}
+    - {id: hive_to_maxcompute, source: aws_hive, destination: maxcompute}
+    - {id: iceberg_to_paimon, source: aws_iceberg, destination: dlf_paimon}
+    - {id: iceberg_to_maxcompute, source: aws_iceberg, destination: maxcompute}
+    - {id: mssql_to_hive, source: mssql, destination: aws_hive}
+    - {id: mssql_to_iceberg, source: mssql, destination: aws_iceberg}
+    - {id: mssql_to_paimon, source: mssql, destination: dlf_paimon}
+
+aws:
+  region: ap-southeast-1
+  bucket: ${DQDIFF_GLUE_BUCKET}
+  account_id: ${DQDIFF_GLUE_ACCOUNT_ID:-}
+  hive_database_prefix: dqdiff_e2e
+  iceberg_namespace_prefix: dqdiff_e2e
+  s3_prefix: dqdiff-e2e
+
+dlf:
+  region: ap-southeast-1
+  catalog: ${DQDIFF_PAIMON_CATALOG}
+  endpoint: ${DQDIFF_PAIMON_ENDPOINT:-https://dlfnext.ap-southeast-1.aliyuncs.com}
+  oss_endpoint: ${DQDIFF_PAIMON_OSS_ENDPOINT:-oss-ap-southeast-1.aliyuncs.com}
+
+maxcompute:
+  project: ${DQDIFF_MAXCOMPUTE_PROJECT}
+  endpoint: ${DQDIFF_MAXCOMPUTE_ENDPOINT:-https://service.ap-southeast-1.maxcompute.aliyun.com/api}
+
+mssql:
+  runtime: podman
+  image: mcr.microsoft.com/mssql/server:2022-latest
+  port: 51433
+  database: dqdiff_e2e
+  user: sa
+  password_env: DQDIFF_MSSQL_PASSWORD
+
+runtime:
+  duckdb_memory_limit: 1GB
+  rss_guard_percent: 60
+  threads: 4
+  max_rows_per_chunk: 100000
+  max_temp_bytes: 2GB
+  temp_dir: .dqdiff-e2e/tmp
+
+datasets:
+  tpch:
+    orders_sf: 0.001
+    volume_lineitem_sf: 0.1
+  tpcds:
+    store_sales_sf: 0.01
+  tlc:
+    url: https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2024-01.parquet
+    light_rows: 10000
+    volume_rows: 1000000
+  edge:
+    light_rows: 10000
