@@ -28,6 +28,14 @@ def test_schema_case_expects_exit_2():
     assert case.expected.exit_code == 2
 
 
+def test_keyless_cases_expect_two_sided_hashes():
+    from e2e_lib.cases import cases_for
+
+    for dataset, case_id in (("tlc", "trips_keyless"), ("edge", "types_keyless")):
+        case = next(case for case in cases_for(dataset, include_volume=True) if case.id == case_id)
+        assert (case.expected.different, case.expected.left_only, case.expected.right_only) == (0, 2, 2)
+
+
 def test_matches_checks_exact_counts_and_minimums():
     from e2e_lib.cases import ExpectedResult, matches
 

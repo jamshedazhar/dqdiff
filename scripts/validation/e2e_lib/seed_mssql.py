@@ -26,12 +26,12 @@ def _generate_password() -> str:
     return "Dq1!" + "".join(secrets.choice(alphabet) for _ in range(24))
 
 
-def container_run_args(config: MssqlConfig, password: str) -> list[str]:
+def container_run_args(config: MssqlConfig, password: str, name: str = CONTAINER_NAME) -> list[str]:
     return [
         "run",
         "-d",
         "--name",
-        CONTAINER_NAME,
+        name,
         "-e",
         "ACCEPT_EULA=Y",
         "-e",
@@ -117,7 +117,7 @@ class MssqlSeeder:
         self.runtime = shutil.which(requested) or shutil.which("podman") or shutil.which("docker")
         if self.runtime is None:
             raise ConfigError("podman or docker is required for the MSSQL validation container")
-        self.container = CONTAINER_NAME
+        self.container = f"{CONTAINER_NAME}-{run_id}"
 
     @property
     def password(self) -> str:
@@ -149,7 +149,7 @@ class MssqlSeeder:
     def start(self) -> None:
         subprocess.run([self.runtime, "rm", "-f", self.container], capture_output=True, text=True)
         result = subprocess.run(
-            [self.runtime, *container_run_args(self.config, self.password)],
+            [self.runtime, *container_run_args(self.config, self.password, self.container)],
             capture_output=True,
             text=True,
             encoding="utf-8",

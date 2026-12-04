@@ -99,3 +99,15 @@ def test_shipped_config_has_seven_pairs_and_defaults():
     assert config.datasets.tpch.volume_lineitem_sf == 0.1
     assert config.datasets.tpcds.store_sales_sf == 0.01
     assert config.datasets.tlc.volume_rows == 1_000_000
+
+
+def test_unlimited_memory_limit_is_rejected(tmp_path):
+    from e2e_lib.config import ConfigError, load_config
+
+    path = tmp_path / "e2e.yaml"
+    path.write_text(
+        DEFAULT_CONFIG.replace("duckdb_memory_limit: 1GB", "duckdb_memory_limit: unlimited"), encoding="utf-8"
+    )
+
+    with pytest.raises(ConfigError, match="unlimited"):
+        load_config(path, DUMMY_ENV)

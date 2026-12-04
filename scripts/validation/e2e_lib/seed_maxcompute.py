@@ -78,6 +78,12 @@ class MaxComputeSeeder:
         table_data = _reader_table(reader)
         return int(table_data["n"][0].as_py())
 
+    def preflight(self) -> None:
+        try:
+            self._execute("SELECT 1")
+        except Exception as exc:
+            raise ConfigError(f"MaxCompute project {self.config.project!r} is not accessible: {exc}") from exc
+
     def preflight_types(self) -> None:
         table = self.table_name("preflight")
         try:
@@ -86,7 +92,10 @@ class MaxComputeSeeder:
             if self._count(table) != 1:
                 raise ValueError("preflight count mismatch")
         except Exception as exc:
-            raise ConfigError("MaxCompute project must use V2.0 data types; preflight failed: " + str(exc)) from exc
+            raise ConfigError(
+                f"MaxCompute type preflight failed for project {self.config.project!r}: {exc}. "
+                "Ensure the project is accessible and uses V2.0 data types."
+            ) from exc
         finally:
             with contextlib.suppress(Exception):
                 self.client.delete_table(table)

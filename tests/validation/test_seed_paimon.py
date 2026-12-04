@@ -21,6 +21,7 @@ def test_paimon_seeder_roundtrip_on_filesystem_catalog(tmp_path):
         catalog_options={"metastore": "filesystem", "warehouse": str(tmp_path)},
     )
     try:
+        seeder.preflight()
         seeder.prepare()
         stat = seeder.seed("e2e_edge_types", dataset)
         assert stat.rows == 2

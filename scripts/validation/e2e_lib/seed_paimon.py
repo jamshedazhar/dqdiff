@@ -4,7 +4,7 @@ from typing import Any
 import pyarrow as pa
 
 from e2e_lib.benchmark import CleanupStat, SeedStat
-from e2e_lib.config import DlfConfig
+from e2e_lib.config import ConfigError, DlfConfig
 from e2e_lib.datasets import TableSource
 from e2e_lib.schema import paimon_create_table_sql
 
@@ -65,6 +65,13 @@ class PaimonSeeder:
             context.set_current_catalog("paimon")
             self._context = context
         return self._context
+
+    def preflight(self) -> None:
+        context = self._ensure_context()
+        try:
+            context.sql("SHOW DATABASES")
+        except Exception as exc:
+            raise ConfigError(f"Paimon catalog {self.config.catalog!r} is not accessible: {exc}") from exc
 
     def prepare(self) -> None:
         context = self._ensure_context()

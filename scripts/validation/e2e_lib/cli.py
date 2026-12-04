@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 import duckdb
+import psutil
 import pyarrow as pa
 import yaml
 
@@ -56,6 +57,8 @@ def _select_datasets(value: str) -> list[str]:
     unknown = [item for item in selected if item not in ALL_DATASETS]
     if unknown:
         raise ConfigError(f"unknown datasets: {unknown}")
+    if "edge" not in selected:
+        selected.append("edge")
     return selected
 
 
@@ -156,6 +159,17 @@ def _preflight(config: HarnessConfig, credentials: dict[str, str]) -> dict:
     with DuckDBSession(config.runtime) as session:
         observed = session.connection.execute("SELECT current_setting('memory_limit')").fetchone()[0]
         threads = session.connection.execute("SELECT current_setting('threads')").fetchone()[0]
+    from dqdiff.cli import _has_module, _installed_extensions
+    from dqdiff.connectors.catalog import connector_rows
+
+    needed = {"glue_hive", "glue_iceberg", "paimon", "maxcompute", "mssql"}
+    not_ready = [
+        name
+        for name, _, status, _ in connector_rows(_installed_extensions(), _has_module)
+        if name in needed and status != "ready"
+    ]
+    if not_ready:
+        raise ConfigError(f"connectors not ready: {', '.join(sorted(not_ready))}")
     return {
         "duckdb_version": connection_info,
         "dqdiff_version": __version__,
@@ -172,6 +186,7 @@ def _preflight(config: HarnessConfig, credentials: dict[str, str]) -> dict:
         "max_rows_per_chunk": config.runtime.max_rows_per_chunk,
         "max_temp_bytes": config.runtime.max_temp_bytes,
         "threads": config.runtime.threads,
+        "total_ram_bytes": psutil.virtual_memory().total,
     }
 
 
@@ -230,12 +245,14 @@ def _smoke(seeders: dict[str, object]) -> list[SeedStat]:
         rows=2,
         batches=lambda: iter([pa.record_batch({"id": [1, 2]})]),
     )
-    stats = []
-    for system in ("glue_hive", "glue_iceberg", "dlf_paimon", "maxcompute", "mssql"):
+    stats = [seeders["aws"].seed_hive("e2e_smoke", source, verify_read=True)]
+    for system in ("glue_iceberg", "dlf_paimon", "maxcompute", "mssql"):
         stat = _seed_one(system, "e2e_smoke", source, seeders)
         stats.append(stat)
         if stat.status != "ok":
             raise RuntimeError(f"smoke seed failed for {system}: {stat.error}")
+    if stats[0].status != "ok":
+        raise RuntimeError(f"smoke seed failed for glue_hive: {stats[0].error}")
     return stats
 
 
@@ -288,6 +305,7 @@ def _add_run(runs: list[RunStat], result, config: HarnessConfig, observed: str) 
     table = tables[0]
     runtime = report.get("runtime") or {}
     peak = max(result.peak_rss_bytes, int(runtime.get("peak_rss_bytes") or 0))
+    observed = str(runtime.get("duckdb_memory_limit") or observed)
     runs.append(
         RunStat(
             pair=result.case.pair.id,
@@ -348,6 +366,9 @@ def _execute(config: HarnessConfig, runs: list[RunCase], datasets: list[str], pa
         cleanup.push("paimon", paimon.cleanup)
         cleanup.push("aws", aws.cleanup)
 
+        aws.preflight()
+        paimon.preflight()
+        maxcompute.preflight()
         mssql.start()
         mssql.prepare()
         aws.prepare()

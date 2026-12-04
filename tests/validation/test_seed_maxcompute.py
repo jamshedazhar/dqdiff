@@ -83,11 +83,13 @@ def test_maxcompute_seeder_writes_batches_and_drops_tables():
         "r1",
         client=FakeClient(),
     )
+    seeder.preflight()
     seeder.preflight_types()
     stat = seeder.seed("e2e_edge_types", source)
     cleanup = seeder.cleanup()
 
     assert stat.rows == 2
+    assert any("SELECT 1" in str(call[1]) for call in calls if call[0] == "sql")
     assert any("CREATE TABLE" in str(call[1]) for call in calls if call[0] == "sql")
     assert any(call[0] == "close" and call[1] == 2 for call in calls)
     assert any(call[0] == "drop" for call in calls)

@@ -85,6 +85,8 @@ def normalize_type(type_name: str) -> str:
         return "VARCHAR"
     if normalized.startswith(("BINARY(", "VARBINARY(")):
         return "BLOB"
+    if normalized.startswith(("DATE32", "DATE64")):
+        return "DATE"
     return ALIASES.get(normalized, normalized)
 
 

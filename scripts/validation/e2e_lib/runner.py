@@ -121,9 +121,14 @@ def classify(report: dict | None, exit_code: int, expected: ExpectedResult) -> t
         return False, "scenario", "dqdiff report has no tables"
     table = tables[0]
     if expected.status == "incompatible":
-        if exit_code == 2 and table.get("status") == "incompatible":
-            return True, None, None
-        return False, "scenario", f"expected incompatible exit 2, got exit {exit_code} / {table.get('status')!r}"
+        if exit_code != 2:
+            kind = "config" if exit_code == 3 else "scenario"
+            return False, kind, f"expected incompatible exit 2, got exit {exit_code}"
+        if table.get("status") != "incompatible" or report.get("status") != "error":
+            return False, "scenario", f"expected incompatible report, got {table.get('status')!r}"
+        if int(table.get("rows_scanned") or 0) != 0 or int(table.get("chunks") or 0) != 0:
+            return False, "scenario", "incompatible schema must stop before any data scan"
+        return True, None, None
     if exit_code in (2, 3):
         kind = "runtime" if exit_code == 2 else "config"
         return False, kind, f"dqdiff exited {exit_code}: {table.get('error') or report.get('status')}"
@@ -133,6 +138,34 @@ def classify(report: dict | None, exit_code: int, expected: ExpectedResult) -> t
     if exit_code != expected.exit_code:
         return False, "scenario", f"exit {exit_code} != {expected.exit_code}"
     return True, None, None
+
+
+def verify_runtime(
+    report: dict | None,
+    config: HarnessConfig,
+    external_peak: int = 0,
+    total_bytes: int | None = None,
+) -> tuple[bool, str | None]:
+    if not report:
+        return False, "report is missing the runtime proof"
+    runtime = report.get("runtime")
+    if not isinstance(runtime, dict):
+        return False, "report has no runtime block"
+    if runtime.get("duckdb_memory_limit") != config.runtime.duckdb_memory_limit:
+        return False, (
+            f"memory limit mismatch: report {runtime.get('duckdb_memory_limit')!r} "
+            f"!= config {config.runtime.duckdb_memory_limit!r}"
+        )
+    if int(runtime.get("rss_guard_percent") or -1) != config.runtime.rss_guard_percent:
+        return False, "RSS guard percent mismatch in report"
+    if int(runtime.get("threads") or -1) != config.runtime.threads:
+        return False, "threads mismatch in report"
+    peak = max(int(runtime.get("peak_rss_bytes") or 0), external_peak)
+    total = total_bytes if total_bytes is not None else psutil.virtual_memory().total
+    guard = int(total * config.runtime.rss_guard_percent / 100)
+    if peak > guard:
+        return False, f"reported peak {peak} exceeds RSS guard {guard}"
+    return True, None
 
 
 def sample_peak_rss(pid: int, poll: Callable[[], int | None], interval: float = 0.25) -> int:
@@ -229,6 +262,11 @@ class CaseRunner:
         except (OSError, json.JSONDecodeError):
             report = None
         passed, failure_kind, error = classify(report, exit_code, case.expected)
+        memory_ok, memory_error = verify_runtime(report, self.config, peak)
+        if not memory_ok:
+            passed = False
+            failure_kind = "runtime"
+            error = memory_error
         redacted_out = redact_text(stdout, {"env": self.secrets})
         redacted_err = redact_text(stderr, {"env": self.secrets})
         log_path.write_text(redacted_out + "\n" + redacted_err, encoding="utf-8")

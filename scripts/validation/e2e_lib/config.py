@@ -7,6 +7,8 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from dqdiff.runtime.paths import parse_size
+
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 KNOWN_PAIRS = {"aws_hive", "aws_iceberg", "dlf_paimon", "maxcompute", "mssql"}
 KNOWN_DATASETS = {"tpch", "tpcds", "tlc", "edge"}
@@ -218,4 +220,21 @@ def load_config(path: Path, env: Mapping[str, str] | None = None) -> HarnessConf
         raise ConfigError("runtime.max_rows_per_chunk must be positive")
     if config.runtime.threads < 1:
         raise ConfigError("runtime.threads must be positive")
+    limit = config.runtime.duckdb_memory_limit.strip()
+    if limit.lower() == "unlimited":
+        raise ConfigError("runtime.duckdb_memory_limit must not be unlimited")
+    if limit.endswith("%"):
+        try:
+            percent = int(limit[:-1])
+        except ValueError as exc:
+            raise ConfigError("runtime.duckdb_memory_limit must be a size or percent") from exc
+        if not 1 <= percent <= 50:
+            raise ConfigError("runtime.duckdb_memory_limit percent must be between 1 and 50")
+    else:
+        try:
+            size = parse_size(limit)
+        except Exception as exc:
+            raise ConfigError("runtime.duckdb_memory_limit must be a size or percent") from exc
+        if size <= 0:
+            raise ConfigError("runtime.duckdb_memory_limit must be positive")
     return config

@@ -121,6 +121,8 @@ def test_key_literals_are_typed_and_null_safe():
         ("MSSQL_NVARCHAR(100)", "VARCHAR"),
         ("MSSQL_DATETIME2", "TIMESTAMP"),
         ("DATE32", "DATE"),
+        ("date32[day]", "DATE"),
+        ("date64[ms]", "DATE"),
         ("DECIMAL128(10, 2)", "DECIMAL(10,2)"),
     ],
 )

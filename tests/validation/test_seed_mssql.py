@@ -20,6 +20,25 @@ def test_container_args_and_connection_options():
     assert options["encrypt"] is True
 
 
+def test_container_name_includes_run_id():
+    from e2e_lib.config import MssqlConfig
+    from e2e_lib.seed_mssql import MssqlSeeder
+
+    seeder = MssqlSeeder(
+        MssqlConfig(
+            runtime="podman",
+            image="mcr.microsoft.com/mssql/server:2022-latest",
+            port=51433,
+            database="dqdiff_e2e",
+            user="sa",
+            password_env="DQDIFF_MSSQL_PASSWORD",
+        ),
+        "run_123",
+    )
+
+    assert "run_123" in seeder.container
+
+
 def test_mssql_staging_sql_has_all_text_columns():
     import pyarrow as pa
     from e2e_lib.schema import mssql_staging_create_table_sql

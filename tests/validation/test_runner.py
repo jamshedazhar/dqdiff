@@ -67,3 +67,88 @@ def test_classify_rejects_wrong_mismatch_counts():
 
     assert passed is False
     assert failure_kind == "scenario"
+
+
+def _config():
+    from pathlib import Path
+
+    from e2e_lib.config import load_config
+
+    return load_config(
+        Path("scripts/validation/e2e_config.yaml"),
+        {
+            "DQDIFF_GLUE_BUCKET": "bucket",
+            "DQDIFF_PAIMON_CATALOG": "catalog",
+            "DQDIFF_MAXCOMPUTE_PROJECT": "project",
+        },
+    )
+
+
+def test_verify_runtime_accepts_matching_report():
+    from e2e_lib.runner import verify_runtime
+
+    config = _config()
+    report = {
+        "runtime": {
+            "duckdb_memory_limit": "1GB",
+            "rss_guard_percent": 60,
+            "threads": 4,
+            "peak_rss_bytes": 500,
+        }
+    }
+
+    passed, error = verify_runtime(report, config, external_peak=0, total_bytes=10_000)
+
+    assert passed is True
+    assert error is None
+
+
+def test_verify_runtime_rejects_missing_or_mismatched_report():
+    from e2e_lib.runner import verify_runtime
+
+    config = _config()
+    missing, missing_error = verify_runtime({}, config, total_bytes=10_000)
+    mismatch, mismatch_error = verify_runtime(
+        {"runtime": {"duckdb_memory_limit": "2GB", "rss_guard_percent": 60, "threads": 4, "peak_rss_bytes": 1}},
+        config,
+        total_bytes=10_000,
+    )
+
+    assert missing is False
+    assert "runtime" in missing_error
+    assert mismatch is False
+    assert "memory limit" in mismatch_error
+
+
+def test_classify_incompatible_requires_no_data_scan():
+    from e2e_lib.cases import ExpectedResult
+    from e2e_lib.runner import classify
+
+    passed, failure_kind, error = classify(
+        {"status": "error", "tables": [{"status": "incompatible", "rows_scanned": 1, "chunks": 1}]},
+        2,
+        ExpectedResult("incompatible", 2),
+    )
+
+    assert passed is False
+    assert failure_kind == "scenario"
+    assert "scan" in error
+
+
+def test_verify_runtime_rejects_peak_over_guard():
+    from e2e_lib.runner import verify_runtime
+
+    config = _config()
+    report = {
+        "runtime": {
+            "duckdb_memory_limit": "1GB",
+            "rss_guard_percent": 60,
+            "threads": 4,
+            "peak_rss_bytes": 7000,
+        }
+    }
+
+    passed, error = verify_runtime(report, config, external_peak=0, total_bytes=10_000)
+
+    assert passed is False
+    assert "peak" in error

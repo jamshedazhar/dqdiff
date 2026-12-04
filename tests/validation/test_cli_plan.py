@@ -11,6 +11,26 @@ def test_run_id_is_safe_for_cloud_resource_names():
     assert all(character.isalnum() or character == "_" for character in value)
 
 
+def test_dataset_filter_always_includes_edge(tmp_path, monkeypatch):
+    from e2e_lib.cli import main
+
+    config = tmp_path / "e2e.yaml"
+    config.write_text(
+        PLAN_CONFIG.replace("artifacts: .dqdiff-e2e", f"artifacts: {tmp_path}/.dqdiff-e2e"),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DQDIFF_GLUE_BUCKET", "bucket")
+    monkeypatch.setenv("DQDIFF_PAIMON_CATALOG", "catalog")
+    monkeypatch.setenv("DQDIFF_MAXCOMPUTE_PROJECT", "project")
+
+    code = main(["--config", str(config), "--plan", "--dataset", "tpch", "--quick"])
+
+    assert code == 0
+    names = {path.name for path in (tmp_path / ".dqdiff-e2e" / "runs").glob("*/mappings/*.yaml")}
+    assert any("types_clean" in name for name in names)
+    assert any("orders_clean" in name for name in names)
+
+
 def test_plan_writes_mappings_without_cloud_calls(tmp_path, monkeypatch):
     from e2e_lib.cli import main
 

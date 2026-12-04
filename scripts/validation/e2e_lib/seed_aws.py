@@ -9,7 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from e2e_lib.benchmark import CleanupStat, SeedStat
-from e2e_lib.config import AwsConfig
+from e2e_lib.config import AwsConfig, ConfigError
 from e2e_lib.datasets import TableSource
 from e2e_lib.schema import column_specs, hive_table_columns
 
@@ -74,6 +74,8 @@ class AwsSeeder:
         self.glue = self.session.client("glue")
         self._hive_tables: set[str] = set()
         self._iceberg_tables: set[str] = set()
+        self._hive_ready = False
+        self._iceberg_ready = False
 
     def prepare(self) -> None:
         for database in (self.names.hive_database, self.names.iceberg_namespace):
@@ -82,11 +84,47 @@ class AwsSeeder:
             except Exception as exc:
                 if "AlreadyExists" not in str(exc):
                     raise
+            if database == self.names.hive_database:
+                self._hive_ready = True
+            else:
+                self._iceberg_ready = True
 
     def _bucket_prefix(self, kind: str, table: str) -> str:
         return f"{self.names.s3_prefix}/{self.run_id}/{kind}/{table}/"
 
-    def seed_hive(self, table: str, source: TableSource) -> SeedStat:
+    def preflight(self) -> None:
+        try:
+            self.s3.head_bucket(Bucket=self.config.bucket)
+            key = f"{self.names.s3_prefix}/{self.run_id}/preflight"
+            self.s3.put_object(Bucket=self.config.bucket, Key=key, Body=b"")
+            self.s3.delete_object(Bucket=self.config.bucket, Key=key)
+            self.glue.get_databases()
+        except Exception as exc:
+            raise ConfigError(f"S3 bucket {self.config.bucket!r} or Glue catalog is not accessible: {exc}") from exc
+
+    def _hive_count(self, table: str) -> int:
+        connection = duckdb.connect()
+        try:
+            try:
+                connection.execute("LOAD glue").fetchall()
+            except Exception:
+                connection.execute("INSTALL glue").fetchall()
+                connection.execute("LOAD glue").fetchall()
+            connection.execute(
+                "CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain, "
+                f"REGION {_literal(self.config.region)})"
+            ).fetchall()
+            account = self.config.account_id or ":"
+            connection.execute(f"ATTACH {_literal(account)} AS glue_read (TYPE glue, READ_ONLY true)").fetchall()
+            return int(
+                connection.execute(f'SELECT count(*) FROM glue_read."{self.names.hive_database}"."{table}"').fetchall()[
+                    0
+                ][0]
+            )
+        finally:
+            connection.close()
+
+    def seed_hive(self, table: str, source: TableSource, verify_read: bool = False) -> SeedStat:
         started = time.perf_counter()
         prefix = self._bucket_prefix("hive", table)
         location = f"s3://{self.config.bucket}/{prefix}"
@@ -96,17 +134,24 @@ class AwsSeeder:
                 with pq.ParquetWriter(path, source.schema, compression="zstd") as writer:
                     for batch in source.batches():
                         writer.write_batch(batch)
+                actual_rows = pq.ParquetFile(path).metadata.num_rows
+                if actual_rows != source.rows:
+                    raise ValueError(f"hive row count {actual_rows} != expected {source.rows}")
                 self.s3.upload_file(str(path), self.config.bucket, f"{prefix}{table}.parquet")
+                self._hive_tables.add(table)
                 self.glue.create_table(
                     DatabaseName=self.names.hive_database,
                     TableInput=hive_table_input(self.names.hive_database, table, source.schema, location),
                 )
                 self.glue.get_table(DatabaseName=self.names.hive_database, Name=table)
-                self._hive_tables.add(table)
+                if verify_read:
+                    read_rows = self._hive_count(table)
+                    if read_rows != actual_rows:
+                        raise ValueError(f"hive read count {read_rows} != expected {actual_rows}")
                 return SeedStat(
                     system="glue_hive",
                     table=table,
-                    rows=source.rows,
+                    rows=actual_rows,
                     bytes_written=path.stat().st_size,
                     duration_ms=int((time.perf_counter() - started) * 1000),
                     status="ok",
@@ -150,6 +195,7 @@ class AwsSeeder:
             prefix = self._bucket_prefix("iceberg", table)
             location = f"s3://{self.config.bucket}/{prefix}"
             connection = self._attach_iceberg()
+            self._iceberg_tables.add(table)
             connection.execute(iceberg_create_table_sql(qualified, source.schema, location)).fetchall()
             for index, batch in enumerate(source.batches()):
                 view = f"__dqdiff_batch_{index}"
@@ -161,7 +207,6 @@ class AwsSeeder:
             rows = int(connection.execute(f"SELECT count(*) FROM {qualified}").fetchall()[0][0])
             if rows != source.rows:
                 raise ValueError(f"iceberg row count {rows} != expected {source.rows}")
-            self._iceberg_tables.add(table)
             return SeedStat(
                 system="glue_iceberg",
                 table=table,
@@ -193,9 +238,8 @@ class AwsSeeder:
 
     def cleanup(self) -> list[CleanupStat]:
         stats: list[CleanupStat] = []
-        if self._iceberg_tables:
-
-            def drop_iceberg() -> None:
+        if self._iceberg_ready:
+            try:
                 connection = self._attach_iceberg()
                 try:
                     for table in sorted(self._iceberg_tables):
@@ -205,21 +249,40 @@ class AwsSeeder:
                     ).fetchall()
                 finally:
                     connection.close()
-
-            self._record(stats, f"{self.names.iceberg_namespace}_iceberg", "drop_schema", drop_iceberg)
-        for table in sorted(self._hive_tables):
-            self._record(
-                stats,
-                f"{self.names.hive_database}.{table}",
-                "drop_table",
-                lambda table=table: self.glue.delete_table(DatabaseName=self.names.hive_database, Name=table),
-            )
-        self._record(
-            stats,
-            f"{self.names.hive_database}_hive",
-            "drop_database",
-            lambda: self.glue.delete_database(Name=self.names.hive_database),
-        )
+                stats.append(CleanupStat(self.names.iceberg_namespace, "drop_schema", "ok"))
+            except Exception as exc:
+                try:
+                    self.glue.delete_database(Name=self.names.iceberg_namespace)
+                    stats.append(CleanupStat(self.names.iceberg_namespace, "drop_database", "ok"))
+                except Exception as fallback:
+                    stats.append(
+                        CleanupStat(
+                            self.names.iceberg_namespace,
+                            "drop_schema",
+                            "failed",
+                            f"{exc}; fallback: {fallback}",
+                        )
+                    )
+        if self._hive_ready:
+            for table in sorted(self._hive_tables):
+                try:
+                    self.glue.delete_table(DatabaseName=self.names.hive_database, Name=table)
+                    stats.append(CleanupStat(f"{self.names.hive_database}.{table}", "drop_table", "ok"))
+                except Exception as exc:
+                    if "EntityNotFound" in str(exc):
+                        stats.append(CleanupStat(f"{self.names.hive_database}.{table}", "drop_table", "ok"))
+                    else:
+                        stats.append(
+                            CleanupStat(f"{self.names.hive_database}.{table}", "drop_table", "failed", str(exc))
+                        )
+            try:
+                self.glue.delete_database(Name=self.names.hive_database)
+                stats.append(CleanupStat(self.names.hive_database, "drop_database", "ok"))
+            except Exception as exc:
+                if "EntityNotFound" in str(exc):
+                    stats.append(CleanupStat(self.names.hive_database, "drop_database", "ok"))
+                else:
+                    stats.append(CleanupStat(self.names.hive_database, "drop_database", "failed", str(exc)))
 
         def delete_prefix() -> None:
             paginator = self.s3.get_paginator("list_objects_v2")
