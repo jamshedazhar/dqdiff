@@ -46,6 +46,22 @@ def test_rowversion_maps_to_bigint(monkeypatch):
     assert columns[0].type_name == "BIGINT"
 
 
+def test_utinyint_maps_to_tinyint(monkeypatch):
+    monkeypatch.setattr(
+        DuckDBCatalogBase,
+        "get_columns",
+        lambda self, ref: [
+            ColumnInfo("tiny", "UTINYINT"),
+            ColumnInfo("rv", "ROWVERSION"),
+            ColumnInfo("created", "DATETIME2"),
+        ],
+    )
+
+    columns = connector().get_columns(SourceRef(connection="mssql", table="orders"))
+
+    assert [column.type_name for column in columns] == ["TINYINT", "BIGINT", "DATETIME2"]
+
+
 def test_datetime2_is_not_rowversion(monkeypatch):
     monkeypatch.setattr(
         DuckDBCatalogBase,

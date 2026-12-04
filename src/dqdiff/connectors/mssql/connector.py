@@ -57,14 +57,16 @@ class MSSQLConnector(DuckDBCatalogBase):
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         columns = super().get_columns(ref)
-        return [
-            ColumnInfo(
-                column.name,
-                "BIGINT" if column.type_name.upper() == "ROWVERSION" else column.type_name,
-                column.nullable,
-            )
-            for column in columns
-        ]
+        normalized = []
+        for column in columns:
+            type_name = column.type_name
+            upper = type_name.upper()
+            if upper == "UTINYINT":
+                type_name = "TINYINT"
+            elif upper == "ROWVERSION":
+                type_name = "BIGINT"
+            normalized.append(ColumnInfo(column.name, type_name, column.nullable))
+        return normalized
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return []
