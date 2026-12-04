@@ -72,9 +72,7 @@ def _fail(exc: Exception, secrets: dict[str, dict[str, str]] | None = None) -> N
 def _installed_extensions() -> set[str]:
     connection = duckdb.connect()
     try:
-        rows = connection.execute(
-            "SELECT extension_name FROM duckdb_extensions() WHERE installed"
-        ).fetchall()
+        rows = connection.execute("SELECT extension_name FROM duckdb_extensions() WHERE installed").fetchall()
         return {row[0] for row in rows}
     finally:
         connection.close()
@@ -107,9 +105,7 @@ def _sensitive_options(config) -> dict[str, dict[str, object]]:
     markers = ("password", "secret", "token", "access_key", "api_key")
     return {
         name: {
-            key: value
-            for key, value in connection.options.items()
-            if any(marker in key.lower() for marker in markers)
+            key: value for key, value in connection.options.items() if any(marker in key.lower() for marker in markers)
         }
         for name, connection in config.connections.items()
     }
@@ -130,8 +126,7 @@ def dry_run(mapping: Annotated[Path, typer.Option("--mapping")]) -> None:
         generator = QueryGenerator()
         for table in config.tables:
             typer.echo(
-                f"{table.name}: {table.source.connection} -> "
-                f"{table.destination.connection} [{table.effective_mode}]"
+                f"{table.name}: {table.source.connection} -> {table.destination.connection} [{table.effective_mode}]"
             )
             for label, ref, connection in (
                 ("source", table.source, table.source.connection),
@@ -171,7 +166,7 @@ def run(
         session = DuckDBSession(config.runtime)
         dialects = DialectRegistry()
         dialects.load_entry_points()
-        secrets = SecretResolver().resolve_all(config)
+        secrets = SecretResolver().resolve_all(config.connections)
         orchestrator = Orchestrator(
             config,
             store,

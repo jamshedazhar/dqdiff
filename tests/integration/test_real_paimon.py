@@ -103,9 +103,7 @@ def run_comparison(database: str, tmp_path: Path):
     )
     registry.register(
         "fake",
-        lambda connection, secret: FakeConnector(
-            {"same": pa.table(rows()), "bad": pa.table(changed())}
-        ),
+        lambda connection, secret: FakeConnector({"same": pa.table(rows()), "bad": pa.table(changed())}),
     )
     dialects = DialectRegistry()
     dialects.register("duckdb", DuckDBDialect)

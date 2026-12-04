@@ -70,15 +70,14 @@ class DuckDBCatalogBase(Connector):
             return f"({ref.query})"
         if ref.table is None:
             raise ValueError("table or query reference is required")
-        parts = (
-            ([self.catalog_prefix] if self.catalog_prefix else [])
-            + (
-                [ref.database or self.default_schema]
-                if (ref.database or self.default_schema)
-                else []
-            )
-            + [ref.table]
-        )
+        table = ref.table
+        parts: list[str] = []
+        if self.catalog_prefix:
+            parts.append(self.catalog_prefix)
+        schema = ref.database or self.default_schema
+        if schema:
+            parts.append(schema)
+        parts.append(table)
         return ".".join(quote(part) for part in parts)
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
@@ -86,9 +85,7 @@ class DuckDBCatalogBase(Connector):
             return columns_from_query(self, ref)
         if self.schema_from_arrow:
             table = self.execute_arrow(f"SELECT * FROM {self._relation(ref)} LIMIT 0").read_all()
-            return [
-                ColumnInfo(field.name, str(field.type), field.nullable) for field in table.schema
-            ]
+            return [ColumnInfo(field.name, str(field.type), field.nullable) for field in table.schema]
         if ref.table is None:
             raise ValueError("table reference is required")
         query = """
@@ -132,10 +129,7 @@ class DuckDBCatalogBase(Connector):
         self.connection.register("keys", keys)
         relation = self._relation(ref)
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
-        join = " AND ".join(
-            f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}"
-            for column in key_columns
+        join = " AND ".join(f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}" for column in key_columns)
+        return self.connection.sql(f"SELECT {projection} FROM {relation} data JOIN keys ON {join}").to_arrow_reader(
+            self.arrow_batch_size
         )
-        return self.connection.sql(
-            f"SELECT {projection} FROM {relation} data JOIN keys ON {join}"
-        ).to_arrow_reader(self.arrow_batch_size)

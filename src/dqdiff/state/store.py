@@ -75,9 +75,7 @@ class StateStore:
         )
         self._conn.execute("ALTER TABLE table_runs ADD COLUMN IF NOT EXISTS schema_hash VARCHAR")
         self._conn.execute("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS identical BIGINT DEFAULT 0")
-        self._conn.execute(
-            "ALTER TABLE chunks ADD COLUMN IF NOT EXISTS duplicate_keys BIGINT DEFAULT 0"
-        )
+        self._conn.execute("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS duplicate_keys BIGINT DEFAULT 0")
 
     def create_run(
         self,
@@ -104,8 +102,7 @@ class StateStore:
         schema_hash: str | None = None,
     ) -> None:
         self._conn.execute(
-            "INSERT OR IGNORE INTO table_runs(run_id, table_name, mode, schema_hash) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO table_runs(run_id, table_name, mode, schema_hash) VALUES (?, ?, ?, ?)",
             [run_id, table_name, mode, schema_hash],
         )
         self._conn.execute(
@@ -127,8 +124,7 @@ class StateStore:
             [run_id, table_name],
         )
         self._conn.execute(
-            "UPDATE table_runs SET status = 'pending', error = NULL "
-            "WHERE run_id = ? AND table_name = ?",
+            "UPDATE table_runs SET status = 'pending', error = NULL WHERE run_id = ? AND table_name = ?",
             [run_id, table_name],
         )
 

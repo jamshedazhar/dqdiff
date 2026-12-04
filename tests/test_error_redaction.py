@@ -68,9 +68,7 @@ def test_errors_are_redacted_in_report_and_state(tmp_path: Path):
     assert "SECRET_ROW" not in message
     assert "***" in message
 
-    stored = state.connection.execute(
-        "SELECT error FROM table_runs WHERE run_id='r1' AND table_name='t'"
-    ).fetchone()[0]
+    stored = state.connection.execute("SELECT error FROM table_runs WHERE run_id='r1' AND table_name='t'").fetchone()[0]
     assert "TOP_SECRET" not in stored
     assert "SECRET_ROW" not in stored
     state.close()

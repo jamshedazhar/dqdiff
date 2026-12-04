@@ -30,9 +30,7 @@ def test_open_converts_missing_optional_dependency():
 
 def test_custom_connector_and_dialect_register_without_core_changes():
     connectors = ConnectorRegistry()
-    connectors.register(
-        "custom", lambda connection, secrets: CustomConnector({"t": pa.table({"id": [1]})})
-    )
+    connectors.register("custom", lambda connection, secrets: CustomConnector({"t": pa.table({"id": [1]})}))
     dialects = DialectRegistry()
     dialects.register("custom", DuckDBDialect)
 

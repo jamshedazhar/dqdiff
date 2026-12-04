@@ -86,9 +86,7 @@ def _run(
 
     access_key_id, access_key_secret = _credentials()
     registry = ConnectorRegistry()
-    registry.register(
-        "maxcompute", lambda connection, secrets: MaxComputeConnector(connection, secrets)
-    )
+    registry.register("maxcompute", lambda connection, secrets: MaxComputeConnector(connection, secrets))
     registry.register(
         "fake",
         lambda connection, secrets: FakeConnector({destination_name: destination}),
@@ -98,9 +96,7 @@ def _run(
     dialects.register("fake", DuckDBDialect)
     config = MappingConfig(
         connections={
-            "src": ConnectionConfig(
-                type="maxcompute", options={"project": project, "endpoint": endpoint}
-            ),
+            "src": ConnectionConfig(type="maxcompute", options={"project": project, "endpoint": endpoint}),
             "dst": ConnectionConfig(type="fake"),
         },
         runtime=RuntimeConfig(temp_dir=temp_dir, max_rows_per_chunk=100),

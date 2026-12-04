@@ -16,9 +16,7 @@ from dqdiff.connectors.postgres.dialect import PostgresDialect
 from dqdiff.dialects.duckdb import DuckDBDialect
 from tests.hash_reference import row_hash
 
-FIXTURE = json.loads(
-    (Path(__file__).parent / "fixtures" / "hash_parity.json").read_text(encoding="utf-8")
-)
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "hash_parity.json").read_text(encoding="utf-8"))
 CASES = FIXTURE["cases"]
 
 
@@ -37,14 +35,10 @@ def python_value(type_name: str, value: object) -> object:
 def duckdb_hash(case: dict, side: str) -> str:
     connection = duckdb.connect()
     try:
-        definitions = ", ".join(
-            f'"{column["name"]}" {column["type"]}' for column in case["columns"]
-        )
+        definitions = ", ".join(f'"{column["name"]}" {column["type"]}' for column in case["columns"])
         connection.execute(f"CREATE TABLE t ({definitions})")
         placeholders = ", ".join("?" for _ in case["columns"])
-        values = [
-            python_value(column["type"], case[side][column["name"]]) for column in case["columns"]
-        ]
+        values = [python_value(column["type"], case[side][column["name"]]) for column in case["columns"]]
         connection.execute(f"INSERT INTO t VALUES ({placeholders})", values)
         columns = [ColumnInfo(column["name"], column["type"]) for column in case["columns"]]
         sql = DuckDBDialect().row_hash(columns, None, "md5")

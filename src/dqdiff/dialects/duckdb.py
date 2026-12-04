@@ -1,14 +1,14 @@
 import re
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import UnsupportedTypeError
 
 DECIMAL_RE = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
 
 
-def _type_tag(column: ColumnInfo) -> str:
+def _type_tag(column: ColumnLike) -> str:
     type_name = column.type_name.upper()
     if type_name.startswith("DECIMAL"):
         return "dec"
@@ -42,7 +42,7 @@ def _type_tag(column: ColumnInfo) -> str:
     raise UnsupportedTypeError(f"unsupported DuckDB type: {column.type_name}")
 
 
-def _decimal_scale(column: ColumnInfo) -> int:
+def _decimal_scale(column: ColumnLike) -> int:
     match = DECIMAL_RE.search(column.type_name.upper())
     return int(match.group(2)) if match else 0
 
@@ -73,7 +73,7 @@ class DuckDBDialect(Dialect):
             f"'e\\+?(-?)0*([0-9]+)', 'e\\1\\2') END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "i64":
             return f"CAST({expr} AS VARCHAR)"
@@ -91,12 +91,12 @@ class DuckDBDialect(Dialect):
             return f"upper(hex({expr}))"
         return expr
 
-    def canonical_cast(self, expr: str, column: ColumnInfo) -> str:
+    def canonical_cast(self, expr: str, column: ColumnLike) -> str:
         return f"concat('V|{_type_tag(column)}|', {self._value(expr, column)})"
 
     def row_hash(
         self,
-        columns: Sequence[ColumnInfo],
+        columns: Sequence[ColumnLike],
         key: Sequence[str] | None,
         algorithm: str,
     ) -> str:
@@ -114,15 +114,14 @@ class DuckDBDialect(Dialect):
             raise UnsupportedTypeError("row hash has no compared columns")
         return self.hash(self.concat(parts, "|"), algorithm)
 
-    def key_expr(self, columns: Sequence[ColumnInfo]) -> str:
+    def key_expr(self, columns: Sequence[ColumnLike]) -> str:
         parts = []
         for column in columns:
             expr = self.quote(column.physical)
             tag = _type_tag(column)
             value = self._value(expr, column)
             parts.append(
-                f"CASE WHEN {expr} IS NULL THEN 'N|{tag}' "
-                f"ELSE concat('V|{tag}|', length({value}), ':', {value}) END"
+                f"CASE WHEN {expr} IS NULL THEN 'N|{tag}' ELSE concat('V|{tag}|', length({value}), ':', {value}) END"
             )
         if not parts:
             raise UnsupportedTypeError("key has no columns")

@@ -46,8 +46,8 @@ def test_plan_aligns_decimal_scale_for_both_sides():
         columns("DECIMAL(12,4)"),
     )
 
-    value = [column for column in plan.source_active if column.name == "value"][0]
-    other = [column for column in plan.destination_active if column.name == "value"][0]
+    value = next(column for column in plan.source_active if column.name == "value")
+    other = next(column for column in plan.destination_active if column.name == "value")
     assert value.type_name == "DECIMAL(38,4)"
     assert other.type_name == "DECIMAL(38,4)"
 
@@ -95,9 +95,7 @@ def test_binary_hash_uses_uppercase_hex():
 
 
 def test_oracle_key_expression_avoids_duckdb_concat():
-    sql = OracleDialect().key_expr(
-        [ColumnInfo("a", "VARCHAR"), ColumnInfo("b", "DATE"), ColumnInfo("c", "VARCHAR")]
-    )
+    sql = OracleDialect().key_expr([ColumnInfo("a", "VARCHAR"), ColumnInfo("b", "DATE"), ColumnInfo("c", "VARCHAR")])
 
     assert " || " in sql
     assert "concat(" not in sql.lower()
@@ -146,8 +144,6 @@ def test_connector_sessions_use_utc():
     connector = SessionFixture(ConnectionConfig(type="fake"), {})
     connector.connect()
     try:
-        assert connector.connection.execute("SELECT current_setting('TimeZone')").fetchone()[0] == (
-            "UTC"
-        )
+        assert connector.connection.execute("SELECT current_setting('TimeZone')").fetchone()[0] == ("UTC")
     finally:
         connector.close()

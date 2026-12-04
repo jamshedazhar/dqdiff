@@ -107,9 +107,7 @@ def test_resume_after_planning_error_is_not_clean(tmp_path: Path):
     report = first.run("r1")
     assert report.status == "error"
 
-    resumed = orchestrator(tmp_path, state, session, rows, rows, max_rows=10, key=None).run(
-        "r1", resume=True
-    )
+    resumed = orchestrator(tmp_path, state, session, rows, rows, max_rows=10, key=None).run("r1", resume=True)
 
     assert resumed.status == "error"
     state.close()

@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import ClassVar
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 
 
 class Dialect(ABC):
@@ -35,7 +35,7 @@ class Dialect(ABC):
         return "'" + str(value).replace("'", "''") + "'"
 
     @abstractmethod
-    def canonical_cast(self, expr: str, column: ColumnInfo) -> str: ...
+    def canonical_cast(self, expr: str, column: ColumnLike) -> str: ...
 
     @abstractmethod
     def hash(self, expr: str, algorithm: str) -> str: ...
@@ -46,13 +46,13 @@ class Dialect(ABC):
     @abstractmethod
     def row_hash(
         self,
-        columns: Sequence[ColumnInfo],
+        columns: Sequence[ColumnLike],
         key: Sequence[str] | None,
         algorithm: str,
     ) -> str: ...
 
     @abstractmethod
-    def key_expr(self, columns: Sequence[ColumnInfo]) -> str: ...
+    def key_expr(self, columns: Sequence[ColumnLike]) -> str: ...
 
     @abstractmethod
     def segment_checksum(self, row_hash_sql: str, key_sql: str | None = None) -> str | None: ...

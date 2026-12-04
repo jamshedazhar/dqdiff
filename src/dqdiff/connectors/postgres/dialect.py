@@ -1,4 +1,4 @@
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 
@@ -23,7 +23,7 @@ class PostgresDialect(DuckDBDialect):
             f"'e\\+?(-?)0*([0-9]+)', 'e\\1\\2') END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS NUMERIC(38, {_decimal_scale(column)})) AS TEXT)"

@@ -2,7 +2,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnInfo, ColumnLike
 from dqdiff.errors import UnsupportedTypeError
 
 COMPLEX_TYPES = ("STRUCT", "LIST", "MAP", "ARRAY", "UNION")
@@ -105,7 +105,7 @@ def aligned_decimal_types(left: str, right: str) -> tuple[str, str] | None:
     return canonical, canonical
 
 
-def physical_name(columns: Sequence[ColumnInfo | LogicalColumn] | None, name: str) -> str:
+def physical_name(columns: Sequence[ColumnLike] | None, name: str) -> str:
     for column in columns or ():
         if column.name == name:
             return column.physical

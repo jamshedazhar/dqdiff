@@ -42,9 +42,7 @@ def enabled() -> bool:
 
 pytestmark = [
     pytestmark,
-    pytest.mark.skipif(
-        not enabled(), reason="set DQDIFF_REAL_AWS, DQDIFF_GLUE_BUCKET, and DQDIFF_GLUE_ACCOUNT_ID"
-    ),
+    pytest.mark.skipif(not enabled(), reason="set DQDIFF_REAL_AWS, DQDIFF_GLUE_BUCKET, and DQDIFF_GLUE_ACCOUNT_ID"),
 ]
 
 
@@ -94,9 +92,7 @@ def run_comparison(connector_type, connector_class, database: str, table: str, t
     )
     registry.register(
         "fake",
-        lambda connection, secrets: FakeConnector(
-            {"same": pa.table(rows()), "bad": pa.table(changed())}
-        ),
+        lambda connection, secrets: FakeConnector({"same": pa.table(rows()), "bad": pa.table(changed())}),
     )
     dialects = DialectRegistry()
     dialects.register("duckdb", DuckDBDialect)
@@ -162,13 +158,9 @@ def test_glue_hive_clean_and_mismatch(tmp_path: Path):
                     ],
                     "Location": location,
                     "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
-                    "OutputFormat": (
-                        "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"
-                    ),
+                    "OutputFormat": ("org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"),
                     "SerdeInfo": {
-                        "SerializationLibrary": (
-                            "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
-                        ),
+                        "SerializationLibrary": ("org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"),
                         "Parameters": {"serialization.format": "1"},
                     },
                     "Compressed": False,

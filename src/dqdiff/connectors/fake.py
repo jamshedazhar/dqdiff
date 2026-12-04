@@ -34,10 +34,7 @@ class FakeConnector(Connector):
         return self.tables[ref.table]
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
-        return [
-            ColumnInfo(field.name, str(field.type), field.nullable)
-            for field in self._table(ref).schema
-        ]
+        return [ColumnInfo(field.name, str(field.type), field.nullable) for field in self._table(ref).schema]
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return list(self.partitions.get(ref.table or "", []))
@@ -64,9 +61,6 @@ class FakeConnector(Connector):
         connection.register("data", self._table(ref))
         connection.register("keys", keys)
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
-        join = " AND ".join(
-            f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}"
-            for column in key_columns
-        )
+        join = " AND ".join(f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}" for column in key_columns)
         sql = f"SELECT {projection} FROM data JOIN keys ON {join}"
         return connection.sql(sql).to_arrow_reader(10_000)

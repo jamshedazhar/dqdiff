@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Laptop-scale cross-source schema and data parity"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 authors = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
 maintainers = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
 keywords = ["duckdb", "data-quality", "diff", "glue", "paimon", "maxcompute"]
@@ -32,16 +32,14 @@ dependencies = [
 glue = []
 iceberg = []
 maxcompute = ["pyodps>=0.13"]
-paimon = ["pypaimon>=1.4", "pypaimon-rust>=0.4", "datafusion>=43", "alibabacloud-dlfnext20250310>=3.8"]
+paimon = ["pypaimon[sql]>=2.1,<3", "alibabacloud-dlfnext20250310>=3.8"]
 mssql = []
 oracle = ["oracledb>=2.0"]
 postgres = []
 mysql = []
 all = [
   "pyodps>=0.13",
-  "pypaimon>=1.4",
-  "pypaimon-rust>=0.4",
-  "datafusion>=43",
+  "pypaimon[sql]>=2.1,<3",
   "alibabacloud-dlfnext20250310>=3.8",
   "oracledb>=2.0",
 ]
@@ -52,7 +50,11 @@ dev = [
   "pytest>=8",
   "pytest-cov",
   "ruff>=0.17",
+  "ty>=0.0.115",
 ]
+
+[tool.uv]
+exclude-newer = "2026-12-01T00:00:00Z"
 
 [project.urls]
 Homepage = "https://pypi.org/project/dqdiff/"
@@ -97,12 +99,15 @@ markers = [
 ]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py312"
 extend-exclude = ["docs"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ty.src]
+include = ["src/dqdiff"]
 
 [tool.ruff.format]
 quote-style = "double"

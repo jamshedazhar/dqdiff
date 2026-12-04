@@ -1,9 +1,10 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import pyarrow as pa
 
 from dqdiff.config.models import SourceRef
-from dqdiff.connectors.base import ColumnInfo, Connector
+from dqdiff.connectors.base import ColumnLike, Connector
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import DqdiffError
 from dqdiff.planner.chunks import Chunk
@@ -37,9 +38,7 @@ def _segment(connector: Connector, sql: str) -> tuple[int, int, object] | None:
 
 
 def _duplicates(connection, view: str) -> int:
-    row = connection.execute(
-        f'SELECT count(*) AS n, count(DISTINCT __key) AS keys FROM "{view}"'
-    ).fetchall()[0]
+    row = connection.execute(f'SELECT count(*) AS n, count(DISTINCT __key) AS keys FROM "{view}"').fetchall()[0]
     return int(row[0] - row[1])
 
 
@@ -66,13 +65,13 @@ class FingerprintEngine:
         source_connector: Connector,
         destination: SourceRef,
         destination_connector: Connector,
-        columns: list[ColumnInfo],
+        columns: Sequence[ColumnLike],
         key: list[str] | None,
         chunk: Chunk,
         dialect: Dialect,
         algorithm: str,
         destination_dialect: Dialect | None = None,
-        destination_columns: list[ColumnInfo] | None = None,
+        destination_columns: Sequence[ColumnLike] | None = None,
         exact: bool = False,
     ) -> ChunkFingerprint:
         keyed = key is not None
@@ -101,16 +100,12 @@ class FingerprintEngine:
             self.guard.check()
 
         left_segment = self.generator.segment_checksum_sql(left_sql, dialect, keyed=keyed)
-        right_segment = self.generator.segment_checksum_sql(
-            right_sql, destination_dialect, keyed=keyed
-        )
+        right_segment = self.generator.segment_checksum_sql(right_sql, destination_dialect, keyed=keyed)
         if self.segment_prepass and not exact and left_segment and right_segment:
             left = _segment(source_connector, left_segment)
             right = _segment(destination_connector, right_segment)
             if left is not None and left == right and left[0] == left[1] and right[0] == right[1]:
-                return ChunkFingerprint(
-                    "clean", left[0], right[0], identical=left[0], keyless=not keyed
-                )
+                return ChunkFingerprint("clean", left[0], right[0], identical=left[0], keyless=not keyed)
 
         paths: list = []
         views: list[str] = []
@@ -131,17 +126,15 @@ class FingerprintEngine:
                 )
             )
             for name, path in zip(("fp_left", "fp_right"), paths, strict=True):
-                source = self.staging.view_sql(path)
-                connection.execute(f'CREATE OR REPLACE VIEW "{name}" AS SELECT * FROM {source}')
+                view_source = self.staging.view_sql(path)
+                connection.execute(f'CREATE OR REPLACE VIEW "{name}" AS SELECT * FROM {view_source}')
                 views.append(name)
 
             left_count = connection.execute('SELECT count(*) FROM "fp_left"').fetchall()[0][0]
             right_count = connection.execute('SELECT count(*) FROM "fp_right"').fetchall()[0][0]
 
             if keyed:
-                duplicate_keys = _duplicates(connection, "fp_left") + _duplicates(
-                    connection, "fp_right"
-                )
+                duplicate_keys = _duplicates(connection, "fp_left") + _duplicates(connection, "fp_right")
                 if duplicate_keys:
                     return ChunkFingerprint(
                         "mismatch",
@@ -160,8 +153,7 @@ class FingerprintEngine:
                 truncated = False
                 if exact:
                     key_count = connection.execute(
-                        "SELECT count(*) FROM ("
-                        "SELECT __key FROM fp_left UNION SELECT __key FROM fp_right)"
+                        "SELECT count(*) FROM (SELECT __key FROM fp_left UNION SELECT __key FROM fp_right)"
                     ).fetchall()[0][0]
                     if key_count > self.max_different_keys:
                         raise DqdiffError(
@@ -169,8 +161,7 @@ class FingerprintEngine:
                             f"{self.max_different_keys}-key safety cap"
                         )
                     different_keys = connection.sql(
-                        f"SELECT __key, {raw_keys} FROM fp_left "
-                        f"UNION SELECT __key, {raw_keys} FROM fp_right"
+                        f"SELECT __key, {raw_keys} FROM fp_left UNION SELECT __key, {raw_keys} FROM fp_right"
                     ).to_arrow_table()
                 elif different:
                     different_keys = connection.sql(
@@ -180,11 +171,7 @@ class FingerprintEngine:
                     truncated = different_keys.num_rows > self.max_different_keys
                     if truncated:
                         different_keys = different_keys.slice(0, self.max_different_keys)
-                status = (
-                    "mismatch"
-                    if different or counts.get("left_only") or counts.get("right_only")
-                    else "clean"
-                )
+                status = "mismatch" if different or counts.get("left_only") or counts.get("right_only") else "clean"
                 return ChunkFingerprint(
                     status,
                     left_count,
@@ -202,9 +189,7 @@ class FingerprintEngine:
             left_only = sum(row["left_count"] for row in rows if not row["right_count"])
             right_only = sum(row["right_count"] for row in rows if not row["left_count"])
             different = sum(
-                max(row["left_count"], row["right_count"])
-                for row in rows
-                if row["left_count"] and row["right_count"]
+                max(row["left_count"], row["right_count"]) for row in rows if row["left_count"] and row["right_count"]
             )
             return ChunkFingerprint(
                 "mismatch" if rows else "clean",

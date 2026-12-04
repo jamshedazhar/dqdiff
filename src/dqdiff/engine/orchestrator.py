@@ -85,7 +85,7 @@ class Orchestrator:
 
     def _config_hash(self) -> str:
         payload = json.dumps(self.config.model_dump(mode="json"), sort_keys=True)
-        return hashlib.md5(payload.encode()).hexdigest()
+        return hashlib.md5(payload.encode(), usedforsecurity=False).hexdigest()
 
     def run(self, run_id: str, resume: bool = False) -> RunReport:
         run_id = safe_run_id(run_id)
@@ -132,9 +132,7 @@ class Orchestrator:
                     except Exception as exc:
                         self._discard_connectors(table)
                         message = redact_text(str(exc), self.secrets)
-                        status = (
-                            "error_budget" if isinstance(exc, MemoryBudgetExceeded) else "error"
-                        )
+                        status = "error_budget" if isinstance(exc, MemoryBudgetExceeded) else "error"
                         self.state.set_table_status(run_id, table.name, status, message)
                         outcomes.append(TableOutcome(table.name, status, error=message))
                 status = _run_status(outcomes)
@@ -168,12 +166,8 @@ class Orchestrator:
         destination_connector = self._connector(table.destination.connection, destination_config)
         source_dialect = self.dialects.get(source_connector.dialect_name)
         destination_dialect = self.dialects.get(destination_connector.dialect_name)
-        source_columns = normalize_columns(
-            source_connector.get_columns(table.source), table.column_map
-        )
-        destination_columns = normalize_columns(
-            destination_connector.get_columns(table.destination)
-        )
+        source_columns = normalize_columns(source_connector.get_columns(table.source), table.column_map)
+        destination_columns = normalize_columns(destination_connector.get_columns(table.destination))
         self.state.upsert_table(run_id, table.name, table.effective_mode)
         schema = compare_schemas(source_columns, destination_columns, set(table.exclude_columns))
         self.state.set_table_status(run_id, table.name, "schema_checked")
@@ -181,11 +175,7 @@ class Orchestrator:
         compared = set(compared_names(table, source_columns))
         compatible = schema.is_compatible(compared, set(key))
         schema_status = (
-            "compatible"
-            if compatible
-            else "warning"
-            if table.compare.allow_schema_mismatch
-            else "incompatible"
+            "compatible" if compatible else "warning" if table.compare.allow_schema_mismatch else "incompatible"
         )
         if table.effective_mode == "schema_only":
             status = "schema_only" if compatible else "schema_mismatch"
@@ -314,11 +304,7 @@ class Orchestrator:
                     )
                     result = replace(
                         result,
-                        status=(
-                            "mismatch"
-                            if drill.different or drill.left_only or drill.right_only
-                            else "clean"
-                        ),
+                        status=("mismatch" if drill.different or drill.left_only or drill.right_only else "clean"),
                     )
                 elif not result.different_keys_truncated:
                     counts["different"] = drill.different
@@ -429,7 +415,7 @@ class Orchestrator:
 
 def _predicate_hash(chunk: Chunk) -> str:
     payload = repr(tuple((item.column, item.op, item.value) for item in chunk.predicates))
-    return hashlib.md5(payload.encode()).hexdigest()
+    return hashlib.md5(payload.encode(), usedforsecurity=False).hexdigest()
 
 
 def _counts(result) -> dict[str, int]:

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 
@@ -34,16 +34,14 @@ class MaxComputeDialect(DuckDBDialect):
         )
         rounded = f"ROUND({adjusted}, 14)"
         final_mantissa = f"(CASE WHEN {rounded} >= 10 THEN {rounded} / 10 ELSE {rounded} END)"
-        final_exponent = (
-            f"(CASE WHEN {rounded} >= 10 THEN {adjusted_exp} + 1 ELSE {adjusted_exp} END)"
-        )
+        final_exponent = f"(CASE WHEN {rounded} >= 10 THEN {adjusted_exp} + 1 ELSE {adjusted_exp} END)"
         return (
             f"CASE WHEN {expr} = 0 THEN '0' WHEN ISNAN({expr}) THEN 'nan' "
             f"ELSE CONCAT(CASE WHEN {expr} < 0 THEN '-' ELSE '' END, "
             f"FORMAT_NUMBER({final_mantissa}, 14), 'e', TO_CHAR({final_exponent})) END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             scale = _decimal_scale(column)

@@ -31,9 +31,7 @@ class StagingArea:
         self.root.mkdir(parents=True, exist_ok=True)
         self.bytes_written = sum(path.stat().st_size for path in self.root.glob("*.parquet"))
         self.total_bytes_written = self.bytes_written
-        self.session.connection.execute(
-            f"PRAGMA add_parquet_key({_literal(KEY_NAME)}, {_literal(key)})"
-        )
+        self.session.connection.execute(f"PRAGMA add_parquet_key({_literal(KEY_NAME)}, {_literal(key)})")
 
     def _path(self, name: str) -> Path:
         safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
@@ -52,9 +50,7 @@ class StagingArea:
         self.bytes_written += size
         self.total_bytes_written += size
         if self.max_bytes is not None and self.bytes_written > self.max_bytes:
-            raise MemoryBudgetExceeded(
-                f"staging used {self.bytes_written} bytes, budget is {self.max_bytes} bytes"
-            )
+            raise MemoryBudgetExceeded(f"staging used {self.bytes_written} bytes, budget is {self.max_bytes} bytes")
         return path
 
     def write_sql(self, name: str, sql: str) -> Path:
@@ -75,10 +71,7 @@ class StagingArea:
             connection.unregister(view)
 
     def view_sql(self, path: Path) -> str:
-        return (
-            f"read_parquet({_literal(path.as_posix())}, "
-            f"encryption_config = {{footer_key: {_literal(KEY_NAME)}}})"
-        )
+        return f"read_parquet({_literal(path.as_posix())}, encryption_config = {{footer_key: {_literal(KEY_NAME)}}})"
 
     def delete(self, path: Path) -> None:
         if path.exists():

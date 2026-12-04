@@ -29,13 +29,9 @@ def schema_hash(
     hash_version: int,
 ) -> str:
     payload = {
-        "source": [
-            [column.name, column.type_name, column.nullable, column.physical]
-            for column in source_columns
-        ],
+        "source": [[column.name, column.type_name, column.nullable, column.physical] for column in source_columns],
         "destination": [
-            [column.name, column.type_name, column.nullable, column.physical]
-            for column in destination_columns
+            [column.name, column.type_name, column.nullable, column.physical] for column in destination_columns
         ],
         "key": list(table.key or ()),
         "exclude": sorted(table.exclude_columns),
@@ -43,7 +39,7 @@ def schema_hash(
         "hash_version": hash_version,
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
-    return hashlib.md5(encoded).hexdigest()
+    return hashlib.md5(encoded, usedforsecurity=False).hexdigest()
 
 
 def _aligned_column(
@@ -92,20 +88,14 @@ class ComparisonPlan:
         source_by_name = {column.name: column for column in source_columns}
         destination_by_name = {column.name: column for column in destination_columns}
         if len(source_by_name) != len(source_columns):
-            raise MappingValidationError(
-                f"table {table.name!r} has duplicate logical source columns"
-            )
+            raise MappingValidationError(f"table {table.name!r} has duplicate logical source columns")
         if len(destination_by_name) != len(destination_columns):
-            raise MappingValidationError(
-                f"table {table.name!r} has duplicate logical destination columns"
-            )
+            raise MappingValidationError(f"table {table.name!r} has duplicate logical destination columns")
         missing_source = sorted(active - source_by_name.keys())
         missing_destination = sorted(active - destination_by_name.keys())
         missing_keys = sorted(set(key) - (source_by_name.keys() & destination_by_name.keys()))
         if missing_keys:
-            raise MappingValidationError(
-                f"table {table.name!r} is missing key columns: {missing_keys}"
-            )
+            raise MappingValidationError(f"table {table.name!r} is missing key columns: {missing_keys}")
         if (missing_source or missing_destination) and not allow_missing:
             raise MappingValidationError(
                 f"table {table.name!r} is missing compared columns: "
@@ -115,16 +105,12 @@ class ComparisonPlan:
         compared &= active
 
         names = tuple(sorted(active))
-        columns = tuple(
-            _aligned_column(name, source_by_name[name], destination_by_name[name]) for name in names
-        )
+        columns = tuple(_aligned_column(name, source_by_name[name], destination_by_name[name]) for name in names)
         source_active = tuple(column.source for column in columns)
         destination_active = tuple(column.destination for column in columns)
 
         drill_names = active | set(table.compare.context)
-        source_drill = tuple(
-            source_by_name[name] for name in sorted(drill_names) if name in source_by_name
-        )
+        source_drill = tuple(source_by_name[name] for name in sorted(drill_names) if name in source_by_name)
         destination_drill = tuple(
             destination_by_name[name] for name in sorted(drill_names) if name in destination_by_name
         )

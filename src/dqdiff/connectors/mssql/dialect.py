@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 UTF8 = "Latin1_General_100_CI_AS_SC_UTF8"
@@ -40,7 +40,7 @@ class MSSQLDialect(DuckDBDialect):
             f"'e+', 'e') END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "i64":
             return f"CONVERT(VARCHAR(40), CAST({expr} AS BIGINT))"
@@ -51,17 +51,14 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "date":
             return f"CONVERT(VARCHAR(10), {expr}, 23)"
         if tag == "ts":
-            return (
-                f"CONVERT(VARCHAR(32), FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', "
-                f"'en-US')) COLLATE {UTF8}"
-            )
+            return f"CONVERT(VARCHAR(32), FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', 'en-US')) COLLATE {UTF8}"
         if tag == "bool":
             return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
         if tag == "bin":
             return f"UPPER(CONVERT(VARCHAR(MAX), {expr}, 2))"
         return f"CONVERT(VARCHAR(MAX), {expr}) COLLATE {UTF8}"
 
-    def key_expr(self, columns: Sequence[ColumnInfo]) -> str:
+    def key_expr(self, columns: Sequence[ColumnLike]) -> str:
         parts = []
         for column in columns:
             expr = self.quote(column.physical)

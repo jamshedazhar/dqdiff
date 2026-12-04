@@ -110,9 +110,7 @@ def test_write_sql_and_cleanup(tmp_path):
         staging = StagingArea(session, root, "0123456789abcdef0123456789abcdef")
         path = staging.write_sql("right", "SELECT 2 AS id")
 
-        assert session.connection.execute(f"SELECT * FROM {staging.view_sql(path)}").fetchall() == [
-            (2,)
-        ]
+        assert session.connection.execute(f"SELECT * FROM {staging.view_sql(path)}").fetchall() == [(2,)]
         staging.cleanup()
         assert not root.exists()
         staging.cleanup()

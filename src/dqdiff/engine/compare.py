@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 import pyarrow as pa
 
 from dqdiff.config.models import CompareOptions, SourceRef
-from dqdiff.connectors.base import ColumnInfo, Connector
+from dqdiff.connectors.base import ColumnLike, Connector
 from dqdiff.errors import DqdiffError
 from dqdiff.queries.generator import QueryGenerator
 from dqdiff.runtime.duckdb_session import DuckDBSession
@@ -97,9 +97,7 @@ class DuckDiffEngine(DiffEngine):
         try:
             self.session.connection.execute("LOAD duck_diff")
         except Exception as exc:
-            raise DqdiffError(
-                "duck_diff is not installed; run INSTALL duck_diff FROM community"
-            ) from exc
+            raise DqdiffError("duck_diff is not installed; run INSTALL duck_diff FROM community") from exc
         self._loaded = True
 
     def summarize(
@@ -158,11 +156,11 @@ class Drilldown:
         source_connector: Connector,
         destination: SourceRef,
         destination_connector: Connector,
-        columns: list[ColumnInfo],
+        columns: Sequence[ColumnLike],
         key: list[str],
         different_keys: pa.Table | pa.RecordBatchReader,
         options: CompareOptions,
-        destination_columns: list[ColumnInfo] | None = None,
+        destination_columns: Sequence[ColumnLike] | None = None,
     ) -> DrilldownResult:
         destination_columns = destination_columns or columns
         source_key_names = [c.name for c in columns if c.name in set(key)]
@@ -186,9 +184,7 @@ class Drilldown:
                 paths.append(
                     self.staging.write_reader(
                         "drill_left",
-                        source_connector.scan_by_keys(
-                            source, source_keys, source_key_table, source_projection
-                        ),
+                        source_connector.scan_by_keys(source, source_keys, source_key_table, source_projection),
                         guard=self.guard,
                     )
                 )
@@ -208,12 +204,10 @@ class Drilldown:
                     strict=True,
                 ):
                     projection = ", ".join(
-                        f'CAST("{column.physical}" AS {column.type_name}) AS "{column.name}"'
-                        for column in side_columns
+                        f'CAST("{column.physical}" AS {column.type_name}) AS "{column.name}"' for column in side_columns
                     )
                     connection.execute(
-                        f'CREATE OR REPLACE VIEW "{name}" AS '
-                        f"SELECT {projection} FROM {self.staging.view_sql(path)}"
+                        f'CREATE OR REPLACE VIEW "{name}" AS SELECT {projection} FROM {self.staging.view_sql(path)}'
                     )
                     views.append(name)
                 summary = self.engine.summarize("FROM drill_left", "FROM drill_right", key, options)

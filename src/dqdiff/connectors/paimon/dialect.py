@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 
@@ -32,23 +32,18 @@ class PaimonDialect(DuckDBDialect):
         )
         rounded = f"round({adjusted}, 14)"
         final_mantissa = f"(case when {rounded} >= 10 then {rounded} / 10 else {rounded} end)"
-        final_exponent = (
-            f"(case when {rounded} >= 10 then {adjusted_exp} + 1 else {adjusted_exp} end)"
-        )
+        final_exponent = f"(case when {rounded} >= 10 then {adjusted_exp} + 1 else {adjusted_exp} end)"
         text = f"cast({final_mantissa} as varchar)"
         dot = f"strpos({text}, '.')"
         fraction = f"case when {dot} = 0 then '' else substr({text}, {dot} + 1) end"
-        padded = (
-            f"concat(case when {dot} = 0 then {text} || '.' else {text} end, "
-            f"repeat('0', 14 - length({fraction})))"
-        )
+        padded = f"concat(case when {dot} = 0 then {text} || '.' else {text} end, repeat('0', 14 - length({fraction})))"
         return (
             f"case when {expr} = 0 then '0' when isnan({expr}) then 'nan' "
             f"else concat(case when {expr} < 0 then '-' else '' end, {padded}, "
             f"'e', cast({final_exponent} as varchar)) end"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS VARCHAR)"

@@ -1,6 +1,7 @@
 import datetime as dt
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import Any, cast
 
 import pyarrow as pa
 
@@ -29,15 +30,15 @@ def literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def _description_type(description: object) -> str:
-    if len(description) <= 1:  # type: ignore[arg-type]
+def _description_type(description: Sequence[Any]) -> str:
+    if len(description) <= 1:
         return "VARCHAR"
     import oracledb
 
-    code = description[1]  # type: ignore[index]
+    code = description[1]
     if code == oracledb.DB_TYPE_NUMBER:
-        precision = description[4] if len(description) > 4 else None  # type: ignore[arg-type]
-        scale = description[5] if len(description) > 5 else None  # type: ignore[arg-type]
+        precision = description[4] if len(description) > 4 else None
+        scale = description[5] if len(description) > 5 else None
         if precision:
             if not scale:
                 if precision > 18:
@@ -117,27 +118,24 @@ class OracleConnector(Connector):
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         self.config = connection
         self.secrets = secrets
-        self._client = None
+        self._client: Any = None
         self.fetch_size = int(self.config.options.get("fetch_size", 10_000))
 
     def connect(self) -> None:
         import oracledb
 
         dsn = self.config.options.get("dsn")
-        if (
-            self.config.options.get("require_tls", True)
-            and dsn is not None
-            and not str(dsn).lower().startswith("tcps")
-        ):
-            raise DqdiffError(
-                "Oracle DSN must use TCPS; set require_tls: false for a local non-TLS database"
-            )
+        if self.config.options.get("require_tls", True) and dsn is not None and not str(dsn).lower().startswith("tcps"):
+            raise DqdiffError("Oracle DSN must use TCPS; set require_tls: false for a local non-TLS database")
         if hasattr(oracledb, "defaults"):
             oracledb.defaults.fetch_decimals = True
-        self._client = oracledb.connect(
-            user=self.secrets.get("user") or self.config.options.get("user"),
-            password=self.secrets.get("password", ""),
-            dsn=self.config.options.get("dsn"),
+        self._client = cast(
+            Any,
+            oracledb.connect(
+                user=self.secrets.get("user") or self.config.options.get("user"),
+                password=self.secrets.get("password", ""),
+                dsn=self.config.options.get("dsn"),
+            ),
         )
         try:
             self._client.fetch_lobs = False
@@ -217,9 +215,7 @@ class OracleConnector(Connector):
         cursor = self._client.cursor()
         cursor.execute(sql)
         names = [description[0].lower() for description in cursor.description or ()]
-        described = bool(cursor.description) and all(
-            len(description) > 1 for description in cursor.description
-        )
+        described = bool(cursor.description) and all(len(description) > 1 for description in cursor.description)
         schema = (
             pa.schema(
                 [
@@ -237,23 +233,11 @@ class OracleConnector(Connector):
                 values = []
                 for index, value in enumerate(row):
                     field = schema[index] if schema is not None else None
-                    if (
-                        field is not None
-                        and isinstance(value, Decimal)
-                        and pa.types.is_floating(field.type)
-                    ):
+                    if field is not None and isinstance(value, Decimal) and pa.types.is_floating(field.type):
                         value = float(value)
-                    elif (
-                        field is not None
-                        and isinstance(value, float)
-                        and pa.types.is_decimal(field.type)
-                    ):
+                    elif field is not None and isinstance(value, float) and pa.types.is_decimal(field.type):
                         value = Decimal(str(value))
-                    elif (
-                        field is not None
-                        and isinstance(value, Decimal)
-                        and pa.types.is_integer(field.type)
-                    ):
+                    elif field is not None and isinstance(value, Decimal) and pa.types.is_integer(field.type):
                         value = int(value)
                     values.append(value)
                 records.append(dict(zip(names, values, strict=True)))
@@ -262,11 +246,7 @@ class OracleConnector(Connector):
         first_rows = cursor.fetchmany(self.fetch_size)
         first = convert(first_rows) if first_rows else None
         if schema is None:
-            schema = (
-                first.schema
-                if first is not None
-                else pa.schema([(name, pa.string()) for name in names])
-            )
+            schema = first.schema if first is not None else pa.schema([(name, pa.string()) for name in names])
 
         def batches():
             try:
@@ -291,6 +271,8 @@ class OracleConnector(Connector):
         if ref.query is not None:
             table = query_table_sql(ref, as_keyword=False)
         else:
+            if ref.table is None:
+                raise ValueError("table reference is required")
             names = [self._owner(ref), ref.table.upper()]
             table = ".".join(quote(name) for name in names)
         return batched_in_scan(

@@ -38,9 +38,7 @@ def compare_schemas(
     excluded = excluded or set()
     left_by_name = {column.name: column for column in left if column.name not in excluded}
     right_by_name = {column.name: column for column in right if column.name not in excluded}
-    ordered_names = list(left_by_name) + [
-        name for name in right_by_name if name not in left_by_name
-    ]
+    ordered_names = list(left_by_name) + [name for name in right_by_name if name not in left_by_name]
 
     columns = []
     for name in ordered_names:

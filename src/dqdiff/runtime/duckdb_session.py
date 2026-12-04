@@ -28,9 +28,7 @@ class DuckDBSession:
         try:
             connection.execute(f"SET memory_limit={_literal(self.runtime.duckdb_memory_limit)}")
             connection.execute(f"SET temp_directory={_literal(temp_dir.as_posix())}")
-            connection.execute(
-                f"SET max_temp_directory_size={_literal(self.runtime.max_temp_bytes)}"
-            )
+            connection.execute(f"SET max_temp_directory_size={_literal(self.runtime.max_temp_bytes)}")
             connection.execute("SET temp_file_encryption=true")
             connection.execute(f"SET threads={self.runtime.threads}")
             connection.execute("SET preserve_insertion_order=false")

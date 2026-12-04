@@ -22,7 +22,7 @@ pip install "dqdiff[oracle]"      # python-oracledb
 
 Glue Hive/Iceberg, SQL Server, PostgreSQL, and MySQL use DuckDB extensions. DuckDB installs them on first `LOAD`; if extension auto-install is disabled, run the matching `INSTALL <extension>;` command. `dqdiff connectors list` reports the correct action.
 
-`dqdiff` runs on Windows, Linux, and macOS with Python 3.12+.
+`dqdiff` runs on Windows, Linux, and macOS with Python 3.12–3.13.
 
 ## Quickstart
 
@@ -52,7 +52,7 @@ dqdiff run --mapping mapping.yaml --state .dqdiff-state.duckdb --report report.j
 dqdiff cleanup --state .dqdiff-state.duckdb --run-id <id> --temp-dir .dqdiff-tmp
 ```
 
-Requires Python 3.12+. Exit codes: `0` clean, `1` mismatch, `2` runtime error, `3` invalid mapping, configuration, or usage error.
+Requires Python 3.12–3.13. Exit codes: `0` clean, `1` mismatch, `2` runtime error, `3` invalid mapping, configuration, or usage error.
 
 `dqdiff run --resume` requires the original `--run-id`. The resume path checks the mapping hash and per-table schema hash; changed tables are re-run from scratch.
 
@@ -78,7 +78,7 @@ LOAD duck_diff;
 
 ## Validation
 
-Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks.
+Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon, including TLS server verification. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks.
 
 ## Documentation
 
@@ -95,6 +95,7 @@ Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hiv
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
+uv run ty check
 ```
 
 Live tests are opt-in with `@pytest.mark.live`; scale tests are opt-in with `@pytest.mark.scale`.

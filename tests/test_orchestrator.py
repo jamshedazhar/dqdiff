@@ -123,13 +123,9 @@ def test_connections_are_reused_across_tables(tmp_path):
     dialects.register("fake", DuckDBDialect)
     state = StateStore(tmp_path / "state.duckdb")
     config = mapping(tmp_path, ["id"])
-    config.tables = [
-        config.tables[0].model_copy(update={"name": f"t{index}"}) for index in range(3)
-    ]
+    config.tables = [config.tables[0].model_copy(update={"name": f"t{index}"}) for index in range(3)]
     session = DuckDBSession(config.runtime)
-    orchestrator = Orchestrator(
-        config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0))
-    )
+    orchestrator = Orchestrator(config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0)))
     orchestrator.run(run_id="r1")
 
     assert opened == ["left", "right"]
@@ -290,7 +286,7 @@ def test_column_map_uses_physical_names_per_side(tmp_path):
 
 
 def test_resume_skips_completed_chunks(tmp_path):
-    orchestrator, state, session, diff = build(
+    orchestrator, state, session, _diff = build(
         tmp_path,
         {"id": [1, 2], "name": ["a", "b"]},
         {"id": [1, 2], "name": ["a", "b"]},
@@ -351,9 +347,7 @@ def test_schema_only_reports_incompatible_schemas(tmp_path):
         lambda connection, secrets: FakeConnector(
             {
                 "t": pa.table(
-                    {"id": [1], "name": ["a"]}
-                    if connection.options["side"] == "left"
-                    else {"id": [1], "other": ["a"]}
+                    {"id": [1], "name": ["a"]} if connection.options["side"] == "left" else {"id": [1], "other": ["a"]}
                 )
             }
         ),
@@ -363,9 +357,9 @@ def test_schema_only_reports_incompatible_schemas(tmp_path):
     state = StateStore(tmp_path / "state.duckdb")
     config = mapping(tmp_path, ["id"], mode="schema_only")
     session = DuckDBSession(config.runtime)
-    report = Orchestrator(
-        config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0))
-    ).run(run_id="r1")
+    report = Orchestrator(config, state, registry, dialects, session, FakeDiffEngine(DiffSummary(0, 0, 0, 0))).run(
+        run_id="r1"
+    )
 
     assert report.status == "mismatch"
     assert report.tables[0].status == "schema_mismatch"

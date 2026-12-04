@@ -84,7 +84,5 @@ def digest(text: str) -> str:
 
 
 def row_hash(columns: list[dict], values: dict, algorithm: str = "md5") -> str:
-    per_column = [
-        digest(canonical_value(column["type"], values[column["name"]])) for column in columns
-    ]
+    per_column = [digest(canonical_value(column["type"], values[column["name"]])) for column in columns]
     return digest("|".join(per_column))

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 
@@ -44,7 +44,7 @@ class OracleDialect(DuckDBDialect):
             f"'0.00000000000000EEEE'))), 'e[+]?(-?)0*([0-9]+)', 'e\\1\\2') END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "i64":
             return f"TO_CHAR(CAST({expr} AS NUMBER(38)), '{_decimal_format(0)}')"
@@ -63,15 +63,14 @@ class OracleDialect(DuckDBDialect):
             return f"UPPER(RAWTOHEX({expr}))"
         return expr
 
-    def key_expr(self, columns: Sequence[ColumnInfo]) -> str:
+    def key_expr(self, columns: Sequence[ColumnLike]) -> str:
         parts = []
         for column in columns:
             expr = self.quote(column.physical)
             tag = _type_tag(column)
             value = self._value(expr, column)
             parts.append(
-                f"CASE WHEN {expr} IS NULL THEN 'N|{tag}' "
-                f"ELSE 'V|{tag}|' || LENGTH({value}) || ':' || {value} END"
+                f"CASE WHEN {expr} IS NULL THEN 'N|{tag}' ELSE 'V|{tag}|' || LENGTH({value}) || ':' || {value} END"
             )
         return " || '||' || ".join(parts)
 

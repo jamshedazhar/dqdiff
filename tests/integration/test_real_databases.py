@@ -92,11 +92,7 @@ def run_report(
         "fake",
         lambda connection, secrets: FakeConnector(
             {
-                "same": (
-                    table(rows)
-                    if not dupes
-                    else pa.table({"id": [1, 1, 2], "name": ["a", "b", "c"]})
-                ),
+                "same": (table(rows) if not dupes else pa.table({"id": [1, 1, 2], "name": ["a", "b", "c"]})),
                 "bad": changed(rows) if not dupes else table(rows),
             }
         ),

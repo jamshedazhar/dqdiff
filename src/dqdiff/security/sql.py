@@ -146,14 +146,10 @@ def words(sql: str) -> list[str]:
 def reject_forbidden(sql: str, kind: str) -> None:
     found = FORBIDDEN.intersection(words(sql))
     if found:
-        raise MappingValidationError(
-            f"{kind} contains a forbidden statement: {', '.join(sorted(found))}"
-        )
+        raise MappingValidationError(f"{kind} contains a forbidden statement: {', '.join(sorted(found))}")
     found_functions = FORBIDDEN_FUNCTIONS.intersection(words(sql))
     if found_functions:
-        raise MappingValidationError(
-            f"{kind} contains a forbidden function: {', '.join(sorted(found_functions))}"
-        )
+        raise MappingValidationError(f"{kind} contains a forbidden function: {', '.join(sorted(found_functions))}")
 
 
 def balanced_parentheses(sql: str, kind: str) -> None:

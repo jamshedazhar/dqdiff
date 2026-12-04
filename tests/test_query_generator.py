@@ -79,9 +79,7 @@ def test_keyless_compare_sql():
 
 
 def test_segment_checksum_sql():
-    fingerprint = QueryGenerator().fingerprint_sql(
-        ref(), DuckDBDialect(), columns(), ["id"], None, "md5"
-    )
+    fingerprint = QueryGenerator().fingerprint_sql(ref(), DuckDBDialect(), columns(), ["id"], None, "md5")
 
     sql = QueryGenerator().segment_checksum_sql(fingerprint, DuckDBDialect(), keyed=True)
 

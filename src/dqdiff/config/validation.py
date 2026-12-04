@@ -27,8 +27,7 @@ def validate_mapping(
             connection = config.connections.get(ref.connection)
             if connection is None:
                 raise MappingValidationError(
-                    f"table {table.name!r} {side_name} references unknown connection "
-                    f"{ref.connection!r}"
+                    f"table {table.name!r} {side_name} references unknown connection {ref.connection!r}"
                 )
             if connector_type(connection.type) not in known:
                 raise MappingValidationError(

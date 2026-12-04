@@ -2,7 +2,7 @@ import datetime as dt
 from collections.abc import Sequence
 
 from dqdiff.config.models import SourceRef
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import MappingValidationError
 from dqdiff.planner.chunks import Chunk, Predicate
@@ -19,16 +19,14 @@ class QueryGenerator:
             return f"({ref.query}) {dialect.query_alias()}"
         if ref.table is None:
             raise MappingValidationError("table or query is required")
-        parts = (
-            ([catalog] if catalog else []) + ([ref.database] if ref.database else []) + [ref.table]
-        )
+        parts = ([catalog] if catalog else []) + ([ref.database] if ref.database else []) + [ref.table]
         return ".".join(dialect.quote(dialect.table_identifier(part)) for part in parts)
 
     def predicate_sql(
         self,
         predicate: Predicate,
         dialect: Dialect,
-        columns: Sequence[ColumnInfo] | None = None,
+        columns: Sequence[ColumnLike] | None = None,
     ) -> str:
         column = dialect.quote(physical_name(columns, predicate.column))
         if predicate.op in {"IS NULL", "IS NOT NULL"}:
@@ -38,11 +36,7 @@ class QueryGenerator:
         value: object = predicate.value
         if columns:
             column_info = next(
-                (
-                    item
-                    for item in columns
-                    if item.name == predicate.column or item.physical == predicate.column
-                ),
+                (item for item in columns if item.name == predicate.column or item.physical == predicate.column),
                 None,
             )
             if column_info is not None:
@@ -61,22 +55,20 @@ class QueryGenerator:
         ref: SourceRef,
         chunk: Chunk | None,
         dialect: Dialect,
-        columns: Sequence[ColumnInfo] | None = None,
+        columns: Sequence[ColumnLike] | None = None,
     ) -> str:
         clauses = []
         if ref.where:
             clauses.append(f"({ref.where})")
         if chunk:
-            clauses.extend(
-                self.predicate_sql(predicate, dialect, columns) for predicate in chunk.predicates
-            )
+            clauses.extend(self.predicate_sql(predicate, dialect, columns) for predicate in chunk.predicates)
         return " AND ".join(clauses)
 
     def fingerprint_sql(
         self,
         ref: SourceRef,
         dialect: Dialect,
-        columns: Sequence[ColumnInfo],
+        columns: Sequence[ColumnLike],
         key: Sequence[str] | None,
         chunk: Chunk | None,
         algorithm: str,
@@ -95,13 +87,9 @@ class QueryGenerator:
         hash_alias = dialect.quote("__hash")
         if key_columns:
             raw_keys = ", ".join(
-                f"{dialect.quote(column.physical)} AS {dialect.quote(column.name)}"
-                for column in key_columns
+                f"{dialect.quote(column.physical)} AS {dialect.quote(column.name)}" for column in key_columns
             )
-            select = (
-                f"{dialect.key_expr(key_columns)} AS {key_alias}, "
-                f"{hash_sql} AS {hash_alias}, {raw_keys}"
-            )
+            select = f"{dialect.key_expr(key_columns)} AS {key_alias}, {hash_sql} AS {hash_alias}, {raw_keys}"
         else:
             select = f"{hash_sql} AS {hash_alias}"
 
@@ -133,9 +121,7 @@ class QueryGenerator:
     ) -> str:
         left = f'"{left_table}"'
         right = f'"{right_table}"'
-        raw_keys = "".join(
-            f', COALESCE(l."{column}", r."{column}") AS "{column}"' for column in key_columns
-        )
+        raw_keys = "".join(f', COALESCE(l."{column}", r."{column}") AS "{column}"' for column in key_columns)
         return f"""
             SELECT
                 COALESCE(l.__key, r.__key) AS __key{raw_keys},
@@ -171,7 +157,7 @@ class QueryGenerator:
     def drilldown_select_sql(
         self,
         ref: SourceRef,
-        columns: Sequence[ColumnInfo],
+        columns: Sequence[ColumnLike],
         dialect: Dialect,
         chunk: Chunk | None = None,
         catalog: str | None = None,

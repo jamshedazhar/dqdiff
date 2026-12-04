@@ -16,9 +16,7 @@ class GlueIcebergConnector(DuckDBCatalogBase):
         load_extension(connection, "iceberg")
         region = self.config.options.get("region")
         suffix = f", REGION '{region}'" if region else ""
-        connection.execute(
-            f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain{suffix})"
-        )
+        connection.execute(f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain{suffix})")
 
     def attach_sql(self) -> str:
         account = str(self.config.options.get("account_id") or ":")

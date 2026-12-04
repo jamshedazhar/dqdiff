@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from pathlib import Path
 
 import pyarrow as pa
 
@@ -43,18 +44,23 @@ class PostgresConnector(DuckDBCatalogBase):
             ("user", self.secrets.get("user") or options.get("user")),
             ("password", self.secrets.get("password")),
             ("sslmode", options.get("sslmode", "verify-full")),
+            ("sslrootcert", options.get("sslrootcert")),
+            ("sslcert", options.get("sslcert")),
+            ("sslkey", options.get("sslkey")),
             ("options", options.get("options", "-c timezone=UTC")),
         ):
             if value is not None:
-                rendered = f"'{value}'" if key == "options" else value
+                if key in {"sslrootcert", "sslcert", "sslkey"}:
+                    rendered = Path(str(value)).as_posix()
+                elif key == "options":
+                    rendered = f"'{value}'"
+                else:
+                    rendered = value
                 parts.append(f"{key}={rendered}")
         return " ".join(parts)
 
     def attach_sql(self) -> str:
-        return (
-            f'ATTACH {literal(self.connection_string())} AS "{self.alias}" '
-            "(TYPE postgres, READ_ONLY true)"
-        )
+        return f'ATTACH {literal(self.connection_string())} AS "{self.alias}" (TYPE postgres, READ_ONLY true)'
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return []

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Any
 
 import pyarrow as pa
 
@@ -18,7 +19,7 @@ def literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def stream_reader(result: object) -> pa.RecordBatchReader:
+def stream_reader(result: Any) -> pa.RecordBatchReader:
     if hasattr(result, "read_all"):
         return result
     return pa.RecordBatchReader.from_batches(result.schema, result)
@@ -86,6 +87,7 @@ class PaimonConnector(Connector):
         self._context = context
 
     def _build_executor(self) -> PaimonSubmitQueryExecutor:
+        from alibabacloud_dlfnext20250310 import models
         from alibabacloud_dlfnext20250310.client import Client
         from alibabacloud_tea_openapi import models as open_api_models
 
@@ -93,8 +95,8 @@ class PaimonConnector(Connector):
         endpoint = str(self.config.options.get("sdk_endpoint", f"dlfnext.{region}.aliyuncs.com"))
         sdk = Client(
             open_api_models.Config(
-                access_key_id=self.secrets.get("access_key_id"),
-                access_key_secret=self.secrets.get("access_key_secret"),
+                access_key_id=self.secrets.get("access_key_id", ""),
+                access_key_secret=self.secrets.get("access_key_secret", ""),
                 region_id=region,
                 endpoint=endpoint,
             )
@@ -104,33 +106,35 @@ class PaimonConnector(Connector):
         limit = int(self.config.options.get("submit_query_limit", 10_000))
 
         def submit(sql: str) -> str:
-            from alibabacloud_dlfnext20250310 import models
-
             response = sdk.submit_query(
                 models.SubmitQueryRequest(
                     sql=sql,
-                    default_catalog=catalog or None,
-                    default_database=database or None,
+                    default_catalog=catalog,
+                    default_database=database,
                     limit=limit,
                 )
             )
-            return response.body.query_id
+            query_id = response.body.query_id
+            if not query_id:
+                raise DqdiffError("DLF SubmitQuery returned no query id")
+            return query_id
 
         def status(query_id: str) -> QueryStatus:
-            body = sdk.get_query(query_id).body
-            if body.status == "COMPLETED":
+            body = sdk.get_query(query_id, models.GetQueryRequest()).body
+            state = body.status or ""
+            if state == "COMPLETED":
                 url = next(
                     (result.download_url for result in body.results or [] if result.download_url),
                     None,
                 )
-                return QueryStatus(body.status, download_url=url)
-            if body.status in {"FAILED", "CANCELLED", "CANCELED"}:
+                return QueryStatus(state, download_url=url)
+            if state in {"FAILED", "CANCELLED", "CANCELED"}:
                 error = next(
                     (result.error_code for result in body.results or [] if result.error_code),
                     None,
                 )
-                return QueryStatus(body.status, error=error)
-            return QueryStatus(body.status)
+                return QueryStatus(state, error=error)
+            return QueryStatus(state)
 
         return PaimonSubmitQueryExecutor(submit, status, limit=limit)
 

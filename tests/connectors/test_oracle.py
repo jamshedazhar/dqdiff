@@ -51,9 +51,7 @@ class FakeClient:
 
 def connector(**options):
     return OracleConnector(
-        ConnectionConfig(
-            type="oracle", options={"dsn": "db/sales", "require_tls": False, **options}
-        ),
+        ConnectionConfig(type="oracle", options={"dsn": "db/sales", "require_tls": False, **options}),
         {"user": "reader", "password": "secret"},
     )
 

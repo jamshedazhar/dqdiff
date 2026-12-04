@@ -42,9 +42,7 @@ def test_paimon_catalog_is_reachable():
             options={
                 "region": os.environ.get("DQDIFF_PAIMON_REGION", "ap-southeast-1"),
                 "catalog": catalog,
-                "endpoint": os.environ.get(
-                    "DQDIFF_PAIMON_ENDPOINT", "dlfnext.ap-southeast-1.aliyuncs.com"
-                ),
+                "endpoint": os.environ.get("DQDIFF_PAIMON_ENDPOINT", "dlfnext.ap-southeast-1.aliyuncs.com"),
             },
         ),
         {

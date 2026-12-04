@@ -52,7 +52,7 @@ For public DLF Paimon access, set `endpoint: https://dlfnext.<region>.aliyuncs.c
 - No connector may modify `engine/`, `queries/`, `planner/`, or `state/`.
 - `ROW_VERSION`/SQL Server `TIMESTAMP` is cast to `BIGINT`; `DATETIME2` is a datetime and is not affected. Oracle `NUMBER(p,0)` above 18 digits maps to `DECIMAL(p,0)`, not `BIGINT`, and LOB objects are fetched as bytes/strings.
 - Oracle identifiers are uppercase by default (`sales.orders` resolves as `SALES`.`ORDERS`); column aliases stay lowercase so mixed-engine mappings match.
-- TLS defaults authenticate the server: SQL Server uses `Encrypt=yes` with certificate verification, Postgres uses `sslmode=verify-full`, MySQL uses `ssl_mode=verify_identity`, and Oracle requires a `tcps://` DSN. Override per connection for local, non-TLS test databases (`sslmode: disable`, `ssl_mode: disabled`, `trust_server_certificate: true`, `require_tls: false`).
+- TLS defaults authenticate the server: SQL Server uses `Encrypt=yes` with certificate verification, Postgres uses `sslmode=verify-full`, MySQL uses `ssl_mode=verify_identity`, and Oracle requires a `tcps://` DSN. Postgres accepts `sslrootcert`, `sslcert`, and `sslkey`; MySQL accepts `ssl_ca`, `ssl_cert`, and `ssl_key`. Override per connection for local, non-TLS test databases (`sslmode: disable`, `ssl_mode: disabled`, `trust_server_certificate: true`, `require_tls: false`).
 - Empty results preserve an Arrow schema, so downstream `duck_diff` views remain typed.
 - Hash output is lowercase hex and follows the RFC-0001 `hash_version = 2` envelope.
 

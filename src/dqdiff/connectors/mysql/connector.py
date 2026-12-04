@@ -48,16 +48,16 @@ class MySQLConnector(DuckDBCatalogBase):
             ("password", self.secrets.get("password")),
             ("database", options.get("database")),
             ("ssl_mode", options.get("ssl_mode", "verify_identity")),
+            ("ssl_ca", options.get("ssl_ca")),
+            ("ssl_cert", options.get("ssl_cert")),
+            ("ssl_key", options.get("ssl_key")),
         ):
             if value is not None:
                 parts.append(f"{key}={value}")
         return " ".join(parts)
 
     def attach_sql(self) -> str:
-        return (
-            f'ATTACH {literal(self.connection_string())} AS "{self.alias}" '
-            "(TYPE mysql, READ_ONLY true)"
-        )
+        return f'ATTACH {literal(self.connection_string())} AS "{self.alias}" (TYPE mysql, READ_ONLY true)'
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return []
@@ -66,9 +66,9 @@ class MySQLConnector(DuckDBCatalogBase):
         return None
 
     def _scan_sql(self, sql: str) -> pa.RecordBatchReader:
-        return self.connection.sql(
-            f"SELECT * FROM mysql_query({literal(self.alias)}, {literal(sql)})"
-        ).to_arrow_reader(100_000)
+        return self.connection.sql(f"SELECT * FROM mysql_query({literal(self.alias)}, {literal(sql)})").to_arrow_reader(
+            100_000
+        )
 
     def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
         return self._scan_sql(sql)

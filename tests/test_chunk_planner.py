@@ -204,8 +204,7 @@ def test_large_partition_is_split_by_key():
     ]
     assert len(planned) > 1
     assert all(
-        any(predicate.column == "dt" and predicate.op == "=" for predicate in chunk.predicates)
-        for chunk in planned
+        any(predicate.column == "dt" and predicate.op == "=" for predicate in chunk.predicates) for chunk in planned
     )
 
 
@@ -220,12 +219,8 @@ def test_chunk_ids_are_unique():
 
 def test_binary_key_fails_closed_without_single_chunk():
     rows = {"id": [b"a", b"b"], "name": ["a", "b"]}
-    left = FakeConnector(
-        {"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})}
-    )
-    right = FakeConnector(
-        {"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})}
-    )
+    left = FakeConnector({"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})})
+    right = FakeConnector({"t": pa.table({"id": pa.array(rows["id"], pa.binary()), "name": rows["name"]})})
 
     with pytest.raises(ChunkPlanningError):
         plan_chunks(

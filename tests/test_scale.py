@@ -55,10 +55,7 @@ class SyntheticConnector(Connector):
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         schema = self._connection.sql("SELECT * FROM events LIMIT 0").to_arrow_table().schema
-        return [
-            ColumnInfo(field.name, str(field.type), field.nullable and field.name != "id")
-            for field in schema
-        ]
+        return [ColumnInfo(field.name, str(field.type), field.nullable and field.name != "id") for field in schema]
 
     def list_partitions(self, ref: SourceRef) -> list[Partition]:
         return []
@@ -112,9 +109,7 @@ def run_synthetic(tmp_path: Path, rows: int, max_rows: int, changed_id: int | No
     registry = ConnectorRegistry()
 
     def factory(connection, secrets):
-        connector = SyntheticConnector(
-            rows, changed_id if connection.options["side"] == "right" else None
-        )
+        connector = SyntheticConnector(rows, changed_id if connection.options["side"] == "right" else None)
         created.append(connector)
         return connector
 
@@ -136,9 +131,7 @@ def assert_no_data_at_rest(tmp_path: Path) -> None:
 
 
 def test_100k_rows_chunked_and_cleaned(tmp_path):
-    report, connectors, state, session = run_synthetic(
-        tmp_path, rows=100_000, max_rows=25_000, changed_id=50_000
-    )
+    report, connectors, state, session = run_synthetic(tmp_path, rows=100_000, max_rows=25_000, changed_id=50_000)
 
     assert report.tables[0].status == "mismatch"
     assert report.tables[0].chunks == 4
@@ -151,16 +144,12 @@ def test_100k_rows_chunked_and_cleaned(tmp_path):
 
 @pytest.mark.scale
 def test_10m_rows_chunked_with_segment_prepass(tmp_path):
-    report, connectors, state, session = run_synthetic(
-        tmp_path, rows=10_000_000, max_rows=1_000_000
-    )
+    report, connectors, state, session = run_synthetic(tmp_path, rows=10_000_000, max_rows=1_000_000)
 
     assert report.status == "clean"
     assert report.tables[0].chunks == 10
     assert any("row_checksum" in query for query in connectors[0].queries)
-    memory_limit = session.connection.execute("SELECT current_setting('memory_limit')").fetchone()[
-        0
-    ]
+    memory_limit = session.connection.execute("SELECT current_setting('memory_limit')").fetchone()[0]
     assert "unlimited" not in memory_limit.lower()
     assert_no_data_at_rest(tmp_path)
     state.close()
@@ -173,9 +162,7 @@ def test_10m_rows_chunked_with_segment_prepass(tmp_path):
     reason="set DQDIFF_SCALE_100M=1 to run the 100M-row validation",
 )
 def test_100m_rows_opt_in(tmp_path):
-    report, connectors, state, session = run_synthetic(
-        tmp_path, rows=100_000_000, max_rows=5_000_000
-    )
+    report, connectors, state, session = run_synthetic(tmp_path, rows=100_000_000, max_rows=5_000_000)
 
     assert report.status == "clean"
     assert report.tables[0].chunks == 20

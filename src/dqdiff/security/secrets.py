@@ -21,18 +21,14 @@ class SecretResolver:
         required: Iterable[str] = (),
     ) -> dict[str, str]:
         prefix = f"DQDIFF_{env_name(name)}_"
-        resolved = {
-            key: str(value) for key, value in connection.options.items() if value is not None
-        }
+        resolved = {key: str(value) for key, value in connection.options.items() if value is not None}
         for key, value in self._env.items():
             if key.startswith(prefix) and value:
                 resolved[key[len(prefix) :].lower()] = value
 
         missing = [key for key in required if not resolved.get(key)]
         if missing:
-            raise SecretResolutionError(
-                f"connection {name!r} is missing secrets: {', '.join(missing)}"
-            )
+            raise SecretResolutionError(f"connection {name!r} is missing secrets: {', '.join(missing)}")
         return resolved
 
     def resolve_all(self, connections: Mapping[str, ConnectionConfig]) -> dict[str, dict[str, str]]:

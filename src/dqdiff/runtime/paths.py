@@ -10,9 +10,7 @@ SIZE_UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 
 def safe_run_id(value: str) -> str:
     if not isinstance(value, str) or not RUN_ID_RE.fullmatch(value):
-        raise ValueError(
-            "run_id must be 1-64 characters of letters, digits, underscores, or hyphens"
-        )
+        raise ValueError("run_id must be 1-64 characters of letters, digits, underscores, or hyphens")
     return value
 
 

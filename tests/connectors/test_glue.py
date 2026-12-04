@@ -20,9 +20,7 @@ class CatalogFixture(DuckDBCatalogBase):
 
 
 def test_glue_hive_attach_and_dialect():
-    connector = GlueHiveConnector(
-        ConnectionConfig(type="glue_hive", options={"region": "us-east-1"}), {}
-    )
+    connector = GlueHiveConnector(ConnectionConfig(type="glue_hive", options={"region": "us-east-1"}), {})
 
     assert connector.dialect_name == "duckdb"
     assert "TYPE glue" in connector.attach_sql()

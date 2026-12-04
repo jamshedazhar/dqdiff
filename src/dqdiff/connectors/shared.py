@@ -1,18 +1,18 @@
 import datetime as dt
 from collections.abc import Callable, Iterator, Sequence
+from typing import Any
 
 import pyarrow as pa
 
 from dqdiff.errors import ConnectorNotInstalledError
 
 
-def load_extension(connection: object, name: str) -> None:
+def load_extension(connection: Any, name: str) -> None:
     try:
         connection.execute(f"LOAD {name}")  # type: ignore[attr-defined]
     except Exception as exc:
         raise ConnectorNotInstalledError(
-            f'DuckDB extension "{name}" is not available. '
-            f'Run "INSTALL {name};" in DuckDB, then retry.'
+            f'DuckDB extension "{name}" is not available. Run "INSTALL {name};" in DuckDB, then retry.'
         ) from exc
 
 
@@ -50,18 +50,13 @@ def batched_in_scan(
         present = [row for row in rows if all(row[column] is not None for column in key_columns)]
         missing = [row for row in rows if any(row[column] is None for column in key_columns)]
         if present:
-            values = ", ".join(
-                "(" + ", ".join(literal(row[column]) for column in key_columns) + ")"
-                for row in present
-            )
+            values = ", ".join("(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in present)
             sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
         if missing:
             alternatives = []
             for row in missing:
                 terms = " AND ".join(
-                    f"{quote(column)} IS NULL"
-                    if row[column] is None
-                    else f"{quote(column)} = {literal(row[column])}"
+                    f"{quote(column)} IS NULL" if row[column] is None else f"{quote(column)} = {literal(row[column])}"
                     for column in key_columns
                 )
                 alternatives.append(f"({terms})")

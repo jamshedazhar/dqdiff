@@ -7,7 +7,10 @@ $containers = @(
     "dqdiff-it-postgres",
     "dqdiff-it-mysql",
     "dqdiff-it-mssql",
-    "dqdiff-it-oracle"
+    "dqdiff-it-oracle",
+    "dqdiff-it-postgres-tls",
+    "dqdiff-it-mysql-tls",
+    "dqdiff-it-mssql-tls"
 )
 
 function Remove-DqdiffContainers {
@@ -20,7 +23,10 @@ function Remove-DqdiffContainers {
 try {
     Remove-DqdiffContainers
     $env:DQDIFF_REAL_DB = "1"
-    $arguments = @("run", "pytest", "tests/integration/test_real_databases.py", "-q", "-m", "real_db")
+    $arguments = @(
+        "run", "pytest", "tests/integration/test_real_databases.py",
+        "tests/integration/test_real_tls.py", "-q", "-m", "real_db"
+    )
     if ($Filter -ne "") {
         $arguments += @("-k", $Filter)
     }

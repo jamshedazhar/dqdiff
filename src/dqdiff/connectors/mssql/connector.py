@@ -39,8 +39,7 @@ class MSSQLConnector(DuckDBCatalogBase):
         options = self.config.options
         if options.get("integrated_auth"):
             return (
-                f"Server={options.get('server')};Database={options.get('database')};"
-                "Integrated Security=yes;Encrypt=yes"
+                f"Server={options.get('server')};Database={options.get('database')};Integrated Security=yes;Encrypt=yes"
             )
         parts = [
             f"Server={options.get('server')}",
@@ -54,10 +53,7 @@ class MSSQLConnector(DuckDBCatalogBase):
         return ";".join(parts)
 
     def attach_sql(self) -> str:
-        return (
-            f'ATTACH {literal(self.connection_string())} AS "{self.alias}" '
-            "(TYPE mssql, READ_ONLY true)"
-        )
+        return f'ATTACH {literal(self.connection_string())} AS "{self.alias}" (TYPE mssql, READ_ONLY true)'
 
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         columns = super().get_columns(ref)
@@ -77,9 +73,9 @@ class MSSQLConnector(DuckDBCatalogBase):
         return None
 
     def _scan_sql(self, sql: str) -> pa.RecordBatchReader:
-        return self.connection.sql(
-            f"SELECT * FROM mssql_scan({literal(self.alias)}, {literal(sql)})"
-        ).to_arrow_reader(100_000)
+        return self.connection.sql(f"SELECT * FROM mssql_scan({literal(self.alias)}, {literal(sql)})").to_arrow_reader(
+            100_000
+        )
 
     def execute_arrow(self, sql: str) -> pa.RecordBatchReader:
         return self._scan_sql(sql)
@@ -93,13 +89,13 @@ class MSSQLConnector(DuckDBCatalogBase):
     ) -> pa.RecordBatchReader:
         if ref.table is None and ref.query is None:
             raise ValueError("table or query reference is required")
-        table = (
-            query_table_sql(ref)
-            if ref.query is not None
-            else ".".join(
-                tsql_quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
-            )
-        )
+        if ref.query is not None:
+            table = query_table_sql(ref)
+        else:
+            if ref.table is None:
+                raise ValueError("table reference is required")
+            table_name = ref.table
+            table = ".".join(tsql_quote(part) for part in ([ref.database] if ref.database else []) + [table_name])
         return batched_in_scan(
             self._scan_sql,
             table,

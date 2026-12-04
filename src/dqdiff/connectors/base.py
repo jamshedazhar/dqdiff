@@ -1,11 +1,25 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, Protocol
 
 import pyarrow as pa
 
 from dqdiff.config.models import SourceRef
+
+
+class ColumnLike(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def type_name(self) -> str: ...
+
+    @property
+    def nullable(self) -> bool: ...
+
+    @property
+    def physical(self) -> str: ...
 
 
 @dataclass(frozen=True)

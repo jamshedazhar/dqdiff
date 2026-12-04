@@ -24,17 +24,13 @@ def _apply_defaults(raw: dict) -> dict:
         if default_source and "source" not in table:
             destination = table.get("destination") or {}
             if not isinstance(destination, dict):
-                raise MappingValidationError(
-                    f"table {table.get('name')!r} destination must be a mapping"
-                )
+                raise MappingValidationError(f"table {table.get('name')!r} destination must be a mapping")
             if destination.get("query") is not None:
                 raise MappingValidationError(
                     f"table {table.get('name')!r} needs an explicit source for a query destination"
                 )
             if destination.get("table") is None:
-                raise MappingValidationError(
-                    f"table {table.get('name')!r} needs an explicit source"
-                )
+                raise MappingValidationError(f"table {table.get('name')!r} needs an explicit source")
             table["source"] = {
                 "connection": default_source,
                 "table": destination["table"],
@@ -48,9 +44,7 @@ def _apply_defaults(raw: dict) -> dict:
                 raise MappingValidationError("defaults.compare must be a mapping")
             table_compare = table.get("compare") or {}
             if not isinstance(table_compare, dict):
-                raise MappingValidationError(
-                    f"table {table.get('name')!r} compare must be a mapping"
-                )
+                raise MappingValidationError(f"table {table.get('name')!r} compare must be a mapping")
             table["compare"] = {**defaults["compare"], **table_compare}
     return raw
 

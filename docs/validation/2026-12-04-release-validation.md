@@ -12,10 +12,12 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 
 | Check | Result |
 |---|---|
-| Fast suite (Windows, Python 3.12) | **310 passed, 31 skipped, 2 deselected** |
-| Fast suite (Linux container, Python 3.12) | **308 passed, 33 skipped, 2 deselected**; `duck_diff` tests skipped because the extension is not installed in the container |
-| Fast suite (Windows, Python 3.13) | **310 passed, 31 skipped, 2 deselected** |
-| Real Podman databases | **12 passed** — MySQL 8.4, PostgreSQL 17, SQL Server 2022, Oracle Free 23-slim (80.8 s) |
+| Fast suite (Windows, Python 3.12) | **310 passed, 34 skipped, 2 deselected** |
+| Fast suite (Linux container, Python 3.12) | **308 passed, 36 skipped, 2 deselected**; `duck_diff` tests skipped because the extension is not installed in the container |
+| Fast suite (Windows, Python 3.13) | **310 passed, 34 skipped, 2 deselected** |
+| Real Podman databases | **12 passed** — MySQL 8.4, PostgreSQL 17, SQL Server 2022, Oracle Free 23-slim |
+| Live TLS verification | **3 passed** — Postgres `verify-full` with CA, MySQL `verify_identity` with CA, MSSQL rejects an untrusted self-signed certificate |
+| DB + TLS combined script | **15 passed** in 119s |
 | Real MaxCompute | **1 passed** — clean + mismatch, table dropped |
 | AWS Glue Hive | **passed** — created a disposable S3 prefix and Glue table, compared clean/mismatch, deleted both |
 | AWS Glue Iceberg | **passed** — created a disposable PyIceberg/Glue table, compared clean/mismatch, deleted table and prefix |
@@ -36,6 +38,10 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 - Drilldown views cast columns to the canonical plan types, so `duck_diff` sees identical physical types (for example `TIMESTAMP` vs `TIMESTAMPTZ`).
 - `connectors list` now prints `INSTALL <extension>;` for extension-only connectors and pip extras only for SDK connectors.
 - Added cross-platform GitHub Actions, a Bash Podman validation script, release metadata, changelog, and security notes.
+- Added `ty` type checking with zero errors, Ruff at line length 120, and a 2026-12-01 dependency-resolution cutoff.
+- Pinned Paimon 2.x (`pypaimon[sql]>=2.1,<3`); the lock resolves Paimon 2.1.1 and DataFusion 54.1.0.
+- Added live Postgres/MySQL/MSSQL TLS verification tests.
+- Lock resolution is capped at `2026-12-01T00:00:00Z`; Python support is `>=3.12,<3.14`.
 
 ## Teardown
 
@@ -49,7 +55,7 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 
 - Public DLF access is in public beta; configure `enable.openapi=true` and `oss_endpoint` as documented.
 - `pypaimon` pins `pyarrow<20` and `fsspec<2026`; the resulting advisories are documented in `SECURITY.md`.
-- Live TLS handshakes are still not exercised by the disposable database tests; the default verification settings are unit-tested only.
+- MSSQL positive TLS trust requires a certificate trusted by the host OS; the live test verifies rejection of the container's self-signed certificate and the explicit trust override.
 - MySQL `TIMESTAMP` and SQL Server `DATETIMEOFFSET` canonicalization depends on the remote session timezone; configure those servers to UTC.
 - Partition chunking trusts connector partition listings; use a key or `where` for critical tables until the live connector proves exhaustive.
 - Exact mode fails closed above 100,000 keys per chunk.

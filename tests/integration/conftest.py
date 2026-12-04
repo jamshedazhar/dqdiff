@@ -79,9 +79,7 @@ def postgres() -> Database:
             "-p",
             "55432:5432",
         ],
-        lambda: (
-            _podman("exec", name, "pg_isready", "-U", "postgres", "-d", "dqdiff").returncode == 0
-        ),
+        lambda: _podman("exec", name, "pg_isready", "-U", "postgres", "-d", "dqdiff").returncode == 0,
     )
 
     def sql(statement: str) -> None:
@@ -291,9 +289,7 @@ def mysql() -> Database:
             "-p",
             "53306:3306",
         ],
-        lambda: (
-            _podman("exec", name, "mysql", "-uroot", "-psecret", "-e", "SELECT 1").returncode == 0
-        ),
+        lambda: _podman("exec", name, "mysql", "-uroot", "-psecret", "-e", "SELECT 1").returncode == 0,
     )
 
     def sql(statement: str) -> None:

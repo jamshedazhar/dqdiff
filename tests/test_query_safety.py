@@ -85,7 +85,7 @@ def test_mapping_loader_rejects_unsafe_query(tmp_path: Path):
         encoding="utf-8",
     )
 
-    with pytest.raises(MappingValidationError, match="SELECT|forbidden"):
+    with pytest.raises(MappingValidationError, match=r"SELECT|forbidden"):
         load_mapping(path)
 
 

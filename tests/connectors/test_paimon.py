@@ -82,9 +82,7 @@ def test_dlf_catalog_options_resolve_secrets(fake_pypaimon):
 
 
 def test_dialect_uses_datafusion_canonical_casts():
-    sql = PaimonDialect().row_hash(
-        [ColumnInfo("id", "BIGINT"), ColumnInfo("ts", "TIMESTAMP")], None, "md5"
-    )
+    sql = PaimonDialect().row_hash([ColumnInfo("id", "BIGINT"), ColumnInfo("ts", "TIMESTAMP")], None, "md5")
 
     assert "md5(" in sql
     assert "CASE WHEN" in sql

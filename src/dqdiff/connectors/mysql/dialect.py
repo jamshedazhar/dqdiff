@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dqdiff.connectors.base import ColumnInfo
+from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.duckdb import DuckDBDialect, _decimal_scale, _type_tag
 
 
@@ -39,16 +39,14 @@ class MySQLDialect(DuckDBDialect):
         )
         rounded = f"ROUND({adjusted}, 14)"
         final_mantissa = f"(CASE WHEN {rounded} >= 10 THEN {rounded} / 10 ELSE {rounded} END)"
-        final_exponent = (
-            f"(CASE WHEN {rounded} >= 10 THEN {adjusted_exp} + 1 ELSE {adjusted_exp} END)"
-        )
+        final_exponent = f"(CASE WHEN {rounded} >= 10 THEN {adjusted_exp} + 1 ELSE {adjusted_exp} END)"
         return (
             f"CASE WHEN {expr} = 0 THEN '0' "
             f"ELSE CONCAT(CASE WHEN {expr} < 0 THEN '-' ELSE '' END, "
             f"FORMAT({final_mantissa}, 14), 'e', CAST({final_exponent} AS CHAR)) END"
         )
 
-    def _value(self, expr: str, column: ColumnInfo) -> str:
+    def _value(self, expr: str, column: ColumnLike) -> str:
         tag = _type_tag(column)
         if tag == "dec":
             return f"CAST(CAST({expr} AS DECIMAL(38, {_decimal_scale(column)})) AS CHAR)"
@@ -64,7 +62,7 @@ class MySQLDialect(DuckDBDialect):
             return f"UPPER(HEX({expr}))"
         return f"CAST({expr} AS CHAR)"
 
-    def key_expr(self, columns: Sequence[ColumnInfo]) -> str:
+    def key_expr(self, columns: Sequence[ColumnLike]) -> str:
         parts = []
         for column in columns:
             expr = self.quote(column.physical)

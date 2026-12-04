@@ -77,9 +77,7 @@ def test_mixed_null_key_chunk_is_planned():
     )
 
     assert any(
-        any(
-            predicate.op == "IS NULL" and predicate.column == "id" for predicate in chunk.predicates
-        )
+        any(predicate.op == "IS NULL" and predicate.column == "id" for predicate in chunk.predicates)
         for chunk in chunks
     )
 

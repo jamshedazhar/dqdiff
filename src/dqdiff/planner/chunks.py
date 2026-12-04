@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import ceil
 
 from dqdiff.config.models import SourceRef
-from dqdiff.connectors.base import ColumnInfo, Connector, Partition
+from dqdiff.connectors.base import ColumnLike, Connector, Partition
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import ChunkPlanningError
 from dqdiff.schema.normalize import physical_name
@@ -27,7 +27,7 @@ INTEGER_TYPES = (
     "INT16",
     "INT8",
 )
-Ref = tuple[Connector, SourceRef, Sequence[ColumnInfo] | None, Dialect | None]
+Ref = tuple[Connector, SourceRef, Sequence[ColumnLike] | None, Dialect | None]
 
 
 @dataclass(frozen=True)
@@ -117,7 +117,7 @@ def distinct_values(refs: list[Ref], column: str) -> list[str]:
 
 def chunk(prefix: tuple[Predicate, ...]) -> Chunk:
     identity = repr(tuple((item.column, item.op, item.value) for item in prefix))
-    return Chunk(hashlib.md5(identity.encode()).hexdigest()[:16], prefix)
+    return Chunk(hashlib.md5(identity.encode(), usedforsecurity=False).hexdigest()[:16], prefix)
 
 
 def column_type(refs: list[Ref], column: str) -> str | None:
@@ -143,27 +143,24 @@ def range_chunks(
         values = distinct_values(refs, column)
         if not values or len(values) > MAX_DISTINCT_VALUES:
             raise ChunkPlanningError(
-                f"cannot split column {column!r} of type {type_name or 'unknown'}; "
-                "provide chunk_by or a narrower where"
+                f"cannot split column {column!r} of type {type_name or 'unknown'}; provide chunk_by or a narrower where"
             )
-        return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
+        return [chunk((*prefix, Predicate(column, "=", value))) for value in values]
     try:
         low_number, high_number = int(low), int(high)
     except ValueError:
         values = distinct_values(refs, column)
         if not values or len(values) > MAX_DISTINCT_VALUES:
-            raise ChunkPlanningError(
-                f"cannot range-split column {column!r} with non-integer bounds"
-            ) from None
-        return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
+            raise ChunkPlanningError(f"cannot range-split column {column!r} with non-integer bounds") from None
+        return [chunk((*prefix, Predicate(column, "=", value))) for value in values]
 
     if low_number == high_number:
-        return [chunk(prefix + (Predicate(column, "=", str(low_number)),))]
+        return [chunk((*prefix, Predicate(column, "=", str(low_number))))]
     count = ceil((high_number - low_number + 1) / max_rows)
     if count > MAX_CHUNKS:
         values = distinct_values(refs, column)
         if 0 < len(values) <= MAX_DISTINCT_VALUES:
-            return [chunk(prefix + (Predicate(column, "=", value),)) for value in values]
+            return [chunk((*prefix, Predicate(column, "=", value))) for value in values]
         raise ChunkPlanningError(
             f"column {column!r} would require {count} chunks; provide chunk_by or a narrower where"
         )
@@ -171,15 +168,7 @@ def range_chunks(
     for index in range(count):
         start = low_number + index * max_rows
         end = min(start + max_rows - 1, high_number)
-        result.append(
-            chunk(
-                prefix
-                + (
-                    Predicate(column, ">=", str(start)),
-                    Predicate(column, "<=", str(end)),
-                )
-            )
-        )
+        result.append(chunk((*prefix, Predicate(column, ">=", str(start)), Predicate(column, "<=", str(end)))))
     return result
 
 
@@ -202,7 +191,7 @@ def plan_key_columns(
                         refs,
                         rest,
                         max_rows,
-                        prefix + (Predicate(first, "=", value),),
+                        (*prefix, Predicate(first, "=", value)),
                     )
                 )
             return chunks
@@ -210,9 +199,7 @@ def plan_key_columns(
 
 
 def partition_predicates(partition: Partition) -> tuple[Predicate, ...]:
-    return tuple(
-        Predicate(column, "=", value) for column, value in sorted(partition.values.items())
-    )
+    return tuple(Predicate(column, "=", value) for column, value in sorted(partition.values.items()))
 
 
 def non_null_guard(columns: Sequence[str]) -> tuple[Predicate, ...]:
@@ -253,7 +240,7 @@ def null_pattern_chunks(refs: list[Ref], columns: Sequence[str]) -> list[Chunk]:
         if not column_nullable(refs, column):
             continue
         prefix = tuple(Predicate(previous, "IS NOT NULL") for previous in columns[:index])
-        chunks.append(chunk(prefix + (Predicate(column, "IS NULL"),)))
+        chunks.append(chunk((*prefix, Predicate(column, "IS NULL"))))
     return chunks
 
 
@@ -265,8 +252,8 @@ def plan_chunks(
     key: list[str] | None,
     chunk_by: str | None,
     max_rows: int,
-    source_columns: Sequence[ColumnInfo] | None = None,
-    destination_columns: Sequence[ColumnInfo] | None = None,
+    source_columns: Sequence[ColumnLike] | None = None,
+    destination_columns: Sequence[ColumnLike] | None = None,
     source_dialect: Dialect | None = None,
     destination_dialect: Dialect | None = None,
     single_chunk: bool = False,
@@ -286,26 +273,17 @@ def plan_chunks(
     for column in columns:
         type_name = column_type(refs, column) or ""
         if type_name.startswith(("BLOB", "BINARY", "VARBINARY")):
-            raise ChunkPlanningError(
-                f"cannot chunk binary column {column!r}; use single_chunk or a text key"
-            )
+            raise ChunkPlanningError(f"cannot chunk binary column {column!r}; use single_chunk or a text key")
     if partitions:
         chunks = []
         for predicates in partitions:
-            if key:
-                planned = plan_key_columns(refs, columns, max_rows, prefix=predicates)
-            else:
-                planned = [chunk(predicates)]
-            chunks.extend(
-                chunk(candidate.predicates + non_null_guard(columns)) for candidate in planned
-            )
+            planned = plan_key_columns(refs, columns, max_rows, prefix=predicates) if key else [chunk(predicates)]
+            chunks.extend(chunk(candidate.predicates + non_null_guard(columns)) for candidate in planned)
             partition_columns = {predicate.column for predicate in predicates}
             null_columns = [column for column in columns if column not in partition_columns]
             for null_chunk in null_pattern_chunks(refs, null_columns):
                 chunks.append(chunk(predicates + null_chunk.predicates))
-        partition_names = sorted(
-            {predicate.column for predicates in partitions for predicate in predicates}
-        )
+        partition_names = sorted({predicate.column for predicates in partitions for predicate in predicates})
         chunks.extend(null_pattern_chunks(refs, partition_names))
         return chunks
 
@@ -317,16 +295,9 @@ def plan_chunks(
         chunks.extend(null_pattern_chunks(refs, columns))
         return chunks
 
-    estimates = [
-        estimate
-        for connector, ref, _, _ in refs
-        if (estimate := connector.estimate_rows(ref)) is not None
-    ]
+    estimates = [estimate for connector, ref, _, _ in refs if (estimate := connector.estimate_rows(ref)) is not None]
     if not estimates:
-        estimates = [
-            bounded_count(connector, ref, dialect, max_rows + 1)
-            for connector, ref, _, dialect in refs
-        ]
+        estimates = [bounded_count(connector, ref, dialect, max_rows + 1) for connector, ref, _, dialect in refs]
     if max(estimates) <= max_rows:
         return [chunk(())]
     raise ChunkPlanningError("table is too large for a single chunk; provide a key or chunk_by")

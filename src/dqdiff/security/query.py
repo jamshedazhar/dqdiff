@@ -1,3 +1,5 @@
+import itertools
+
 from dqdiff.errors import MappingValidationError
 from dqdiff.security.sql import (
     FORBIDDEN,
@@ -38,13 +40,11 @@ def validate_read_query(sql: str, single_chunk: bool = False) -> None:
     reject_forbidden(cleaned, "query")
     found = (FORBIDDEN | QUERY_ONLY_FORBIDDEN).intersection(tokens)
     if found:
-        raise MappingValidationError(
-            f"query contains a forbidden statement: {', '.join(sorted(found))}"
-        )
+        raise MappingValidationError(f"query contains a forbidden statement: {', '.join(sorted(found))}")
     if not single_chunk:
         if "limit" in tokens:
             raise MappingValidationError("query must not use LIMIT; mark the table single_chunk")
-        pairs = zip(tokens, tokens[1:], strict=False)
+        pairs = itertools.pairwise(tokens)
         if any(left == "order" and right == "by" for left, right in pairs):
             raise MappingValidationError("query must not use ORDER BY; mark the table single_chunk")
 
@@ -60,9 +60,7 @@ def validate_predicate(sql: str, kind: str = "where") -> None:
     tokens = words(cleaned)
     found = WHERE_ONLY_FORBIDDEN.intersection(tokens)
     if found:
-        raise MappingValidationError(
-            f"{kind} contains a forbidden expression: {', '.join(sorted(found))}"
-        )
+        raise MappingValidationError(f"{kind} contains a forbidden expression: {', '.join(sorted(found))}")
     _reject_function_calls(cleaned, kind)
 
 

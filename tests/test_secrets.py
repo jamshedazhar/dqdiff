@@ -14,9 +14,7 @@ def test_env_overrides_connection_options(monkeypatch):
     monkeypatch.setenv("DQDIFF_MC_ACCESS_KEY_ID", "from-env")
     resolver = SecretResolver()
 
-    resolved = resolver.resolve(
-        "mc", connection(access_key_id="from-config"), required=["access_key_id"]
-    )
+    resolved = resolver.resolve("mc", connection(access_key_id="from-config"), required=["access_key_id"])
 
     assert resolved["access_key_id"] == "from-env"
 
