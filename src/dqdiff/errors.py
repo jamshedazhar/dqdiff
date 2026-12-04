@@ -26,9 +26,5 @@ class MemoryBudgetExceeded(DqdiffError):
     """The process exceeded the configured memory budget."""
 
 
-class QuerySafetyError(DqdiffError):
-    """A query is not a single read-only SELECT."""
-
-
 class CleanupError(DqdiffError):
     """A temporary or staging path could not be removed."""

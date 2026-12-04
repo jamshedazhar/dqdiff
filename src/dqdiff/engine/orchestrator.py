@@ -22,6 +22,7 @@ from dqdiff.runtime.duckdb_session import DuckDBSession
 from dqdiff.runtime.memory_guard import MemoryGuard
 from dqdiff.runtime.paths import parse_size, safe_run_id, sweep_staging
 from dqdiff.runtime.paths import staging_root as run_staging_root
+from dqdiff.runtime.query_log import QueryLoggingConnector
 from dqdiff.runtime.staging import StagingArea
 from dqdiff.schema.diff import compare_schemas
 from dqdiff.schema.normalize import normalize_columns
@@ -41,6 +42,7 @@ class TableOutcome:
     duplicate_keys: int = 0
     rows_scanned: int = 0
     schema_status: str = "unknown"
+    schema_columns: list[dict[str, str | None]] = field(default_factory=list)
     elapsed_ms: int = 0
     error: str | None = None
 
@@ -80,6 +82,7 @@ class Orchestrator:
         session: DuckDBSession,
         diff_engine: DiffEngine,
         secrets: dict[str, dict[str, str]] | None = None,
+        log_queries: bool = False,
     ) -> None:
         validate_mapping(
             config,
@@ -92,6 +95,7 @@ class Orchestrator:
         self.session = session
         self.diff_engine = diff_engine
         self.secrets = secrets or {}
+        self.log_queries = log_queries
         self.generator = QueryGenerator()
         self._open_connectors: dict[str, Connector] = {}
 
@@ -205,6 +209,7 @@ class Orchestrator:
                 table.name,
                 status,
                 schema_status=schema_status,
+                schema_columns=_schema_columns(schema),
                 elapsed_ms=int((time.perf_counter() - table_started) * 1000),
             )
         if not compatible:
@@ -216,6 +221,7 @@ class Orchestrator:
                     table.name,
                     "incompatible",
                     schema_status=schema_status,
+                    schema_columns=_schema_columns(schema),
                     elapsed_ms=int((time.perf_counter() - table_started) * 1000),
                 )
 
@@ -369,6 +375,8 @@ class Orchestrator:
         connector = self._open_connectors.get(name)
         if connector is None:
             connector = self.connectors.open(connection, self.secrets.get(name, {}))
+            if self.log_queries:
+                connector = QueryLoggingConnector(connector, name, self.secrets.get(name, {}))
             self._open_connectors[name] = connector
         return connector
 
@@ -437,6 +445,19 @@ class Orchestrator:
 def _predicate_hash(chunk: Chunk) -> str:
     payload = repr(tuple((item.column, item.op, item.value) for item in chunk.predicates))
     return hashlib.md5(payload.encode(), usedforsecurity=False).hexdigest()
+
+
+def _schema_columns(schema) -> list[dict[str, str | None]]:
+    return [
+        {
+            "name": column.name,
+            "left_type": column.left_type,
+            "right_type": column.right_type,
+            "status": column.status,
+        }
+        for column in schema.columns
+        if column.status != "identical"
+    ]
 
 
 def _counts(result) -> dict[str, int]:

@@ -39,6 +39,7 @@ def batched_in_scan(
     quote: Callable[[str], str],
     batch_size: int = 1_000,
     literal: Callable[[object], str] = sql_value,
+    row_value_in: bool = True,
 ) -> pa.RecordBatchReader:
     projection = ", ".join(quote(column) for column in columns) or "*"
     key_sql = ", ".join(quote(column) for column in key_columns)
@@ -50,8 +51,17 @@ def batched_in_scan(
         present = [row for row in rows if all(row[column] is not None for column in key_columns)]
         missing = [row for row in rows if any(row[column] is None for column in key_columns)]
         if present:
-            values = ", ".join("(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in present)
-            sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
+            if row_value_in or len(key_columns) == 1:
+                values = ", ".join(
+                    "(" + ", ".join(literal(row[column]) for column in key_columns) + ")" for row in present
+                )
+                sqls.append(f"SELECT {projection} FROM {table_sql} WHERE ({key_sql}) IN ({values})")
+            else:
+                alternatives = []
+                for row in present:
+                    terms = " AND ".join(f"{quote(column)} = {literal(row[column])}" for column in key_columns)
+                    alternatives.append(f"({terms})")
+                sqls.append(f"SELECT {projection} FROM {table_sql} WHERE " + " OR ".join(alternatives))
         if missing:
             alternatives = []
             for row in missing:

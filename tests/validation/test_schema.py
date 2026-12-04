@@ -27,7 +27,7 @@ def test_type_mapping_covers_every_supported_scalar():
     assert specs["i8"].mssql_type == "TINYINT"
     assert specs["flag"].mssql_type == "BIT"
     assert specs["b"].paimon_type == "BYTES"
-    assert specs["ts"].maxcompute_type == "TIMESTAMP"
+    assert specs["ts"].maxcompute_type == "DATETIME"
     assert "TIMESTAMP" in specs["ts"].iceberg_type
     assert "DECIMAL(38,9)" in specs["dec"].hive_type
 

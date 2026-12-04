@@ -15,15 +15,15 @@ The release gates that were previously blocked now pass. AWS Glue Hive, AWS Glue
 | Fast suite (Windows, Python 3.12) | **310 passed, 34 skipped, 2 deselected** |
 | Fast suite (Linux container, Python 3.12) | **308 passed, 36 skipped, 2 deselected**; `duck_diff` tests skipped because the extension is not installed in the container |
 | Fast suite (Windows, Python 3.13) | **310 passed, 34 skipped, 2 deselected** |
-| Real Podman databases | **12 passed** — MySQL 8.4, PostgreSQL 17, SQL Server 2022, Oracle Free 23-slim |
-| Live TLS verification | **3 passed** — Postgres `verify-full` with CA, MySQL `verify_identity` with CA, MSSQL rejects an untrusted self-signed certificate |
+| Real Podman databases | **12 passed:** MySQL 8.4, PostgreSQL 17, SQL Server 2022, Oracle Free 23-slim |
+| Live TLS verification | **3 passed:** Postgres `verify-full` with CA, MySQL `verify_identity` with CA, MSSQL rejects an untrusted self-signed certificate |
 | DB + TLS combined script | **15 passed** in 119s |
-| Real MaxCompute | **1 passed** — clean + mismatch, table dropped |
-| AWS Glue Hive | **passed** — created a disposable S3 prefix and Glue table, compared clean/mismatch, deleted both |
-| AWS Glue Iceberg | **passed** — created a disposable PyIceberg/Glue table, compared clean/mismatch, deleted table and prefix |
-| DLF Paimon | **passed** — disposable table created with a PyPaimon writer helper, compared clean/mismatch with dqdiff's Rust SQLContext on PyArrow 26, then dropped |
-| 100M-row scale | **passed** - 20 chunks, clean, 4m25s, no staging left |
-| 3,000-table scale | **passed** — clean, ~4m28s shared-connection benchmark |
+| Real MaxCompute | **1 passed:** clean + mismatch, table dropped |
+| AWS Glue Hive | **passed:** created a disposable S3 prefix and Glue table, compared clean/mismatch, deleted both |
+| AWS Glue Iceberg | **passed:** created a disposable PyIceberg/Glue table, compared clean/mismatch, deleted table and prefix |
+| DLF Paimon | **passed:** disposable table created with a PyPaimon writer helper, compared clean/mismatch with dqdiff's Rust SQLContext on PyArrow 26, then dropped |
+| 100M-row scale | **passed:** 20 chunks, clean, 4m25s, no staging left |
+| 3,000-table scale | **passed:** clean, ~4m28s shared-connection benchmark |
 | Packaging | `uv_build` wheel + sdist, `twine check`, `check-wheel-contents`, `pyroma 10/10` |
 | Clean wheel install | CLI, import, `pip check`, connector hints pass |
 | Dependency audit | no known vulnerabilities with all extras installed |

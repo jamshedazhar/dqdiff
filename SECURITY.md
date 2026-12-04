@@ -1,6 +1,6 @@
 # Security
 
-Report vulnerabilities privately to the maintainer at `jazhar193@gmail.com`; do not open a public issue for an unfixed vulnerability.
+Report vulnerabilities through the repository's private security advisory instead of opening a public issue for an unfixed vulnerability.
 
 ## Dependency surface
 

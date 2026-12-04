@@ -48,7 +48,7 @@ def column_specs(schema: pa.Schema) -> list[ColumnSpec]:
         elif pa.types.is_date32(arrow_type):
             spec = ("date", "DATE", "DATE", "DATE", "DATE")
         elif pa.types.is_timestamp(arrow_type):
-            spec = ("timestamp", "TIMESTAMP", "TIMESTAMP(6)", "TIMESTAMP", "DATETIME2(6)")
+            spec = ("timestamp", "TIMESTAMP", "TIMESTAMP(6)", "DATETIME", "DATETIME2(6)")
         else:
             raise UnsupportedTypeError(f"unsupported Arrow type: {arrow_type}")
         specs.append(
@@ -67,28 +67,6 @@ def column_specs(schema: pa.Schema) -> list[ColumnSpec]:
 
 def _columns(schema: pa.Schema, attribute: str) -> str:
     return ", ".join(f'"{spec.name}" {getattr(spec, attribute)}' for spec in column_specs(schema))
-
-
-def duckdb_create_table_sql(table: str, schema: pa.Schema) -> str:
-    types = {
-        "bigint": "BIGINT",
-        "int": "INTEGER",
-        "smallint": "SMALLINT",
-        "tinyint": "TINYINT",
-        "boolean": "BOOLEAN",
-        "float": "FLOAT",
-        "double": "DOUBLE",
-        "string": "VARCHAR",
-        "binary": "BLOB",
-        "date": "DATE",
-        "timestamp": "TIMESTAMP",
-    }
-    columns = []
-    for spec in column_specs(schema):
-        hive_type = spec.hive_type.lower()
-        type_name = hive_type.upper() if hive_type.startswith("decimal") else types[hive_type]
-        columns.append(f'"{spec.name}" {type_name}')
-    return f'CREATE TABLE "{table}" ({", ".join(columns)})'
 
 
 def hive_table_columns(schema: pa.Schema) -> list[dict[str, str]]:

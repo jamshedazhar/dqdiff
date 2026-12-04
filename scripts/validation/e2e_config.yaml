@@ -1,8 +1,8 @@
 run:
-  datasets: [tpch, tpcds, tlc, edge]
   benchmark: docs/validation/e2e-benchmark.md
   artifacts: .dqdiff-e2e
-  keep: false
+  workers: 4
+  target_minutes: 15
   pairs:
     - {id: hive_to_paimon, source: aws_hive, destination: dlf_paimon}
     - {id: hive_to_maxcompute, source: aws_hive, destination: maxcompute}

@@ -104,6 +104,37 @@ def test_scan_by_keys_batches_native_in_queries():
     assert "IN ((1), (2))" in connection.queries[0]
 
 
+def test_scan_by_keys_uses_boolean_predicates_for_composite_keys():
+    instance = connector(key_batch_size=2)
+    connection = FakeDuckDBConnection()
+    instance._connection = connection
+
+    reader = instance.scan_by_keys(
+        SourceRef(connection="mssql", database="dbo", table="orders"),
+        ["id", "part"],
+        pa.table({"id": [1], "part": ["A"]}),
+        ["name"],
+    )
+
+    reader.read_all()
+
+    assert "([id], [part]) IN" not in connection.queries[0]
+    assert "([id] = 1 AND [part] = ''A'')" in connection.queries[0]
+
+
+def test_dialect_applies_utf8_collation_before_varchar_conversion():
+    sql = MSSQLDialect().row_hash([ColumnInfo("name", "VARCHAR")], None, "md5")
+
+    assert "CONVERT(VARCHAR(MAX), [name] COLLATE Latin1_General_100_CI_AS_SC_UTF8)" in sql
+    assert "CONVERT(VARCHAR(MAX), [name]) COLLATE" not in sql
+
+
+def test_dialect_compares_bit_explicitly():
+    sql = MSSQLDialect().row_hash([ColumnInfo("flag", "BOOLEAN")], None, "md5")
+
+    assert "CASE WHEN [flag] = 1 THEN '1' ELSE '0' END" in sql
+
+
 def test_dialect_uses_hashbytes_and_utf8_varchar():
     sql = MSSQLDialect().row_hash(
         [ColumnInfo("rv", "BIGINT"), ColumnInfo("name", "VARCHAR")],

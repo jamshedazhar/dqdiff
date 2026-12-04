@@ -148,6 +148,7 @@ def run(
     run_id: Annotated[str | None, typer.Option("--run-id")] = None,
     resume: Annotated[bool, typer.Option("--resume")] = False,
     report: Annotated[Path | None, typer.Option("--report")] = None,
+    log_queries: Annotated[bool, typer.Option("--log-queries", help="Log each connector query with timing.")] = False,
 ) -> None:
     if resume and run_id is None:
         _fail(ValueError("--resume requires --run-id"))
@@ -175,11 +176,12 @@ def run(
             session,
             DuckDiffEngine(session),
             secrets=secrets,
+            log_queries=log_queries,
         )
         result = orchestrator.run(resolved_run_id, resume=resume)
         typer.echo(format_summary(result))
         if report is not None:
-            report.write_text(format_json(result), encoding="utf-8")
+            report.write_text(format_json(result), encoding="utf-8", newline="\n")
         raise typer.Exit(code=_exit_code(result))
     except typer.Exit:
         raise

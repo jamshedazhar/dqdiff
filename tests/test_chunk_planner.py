@@ -90,6 +90,26 @@ def test_composite_key_recurses_when_first_column_is_small():
     )
 
 
+def test_distinct_values_combines_where_with_not_null_clause():
+    from dqdiff.planner.chunks import distinct_values
+
+    class Recorder(FakeConnector):
+        def __init__(self):
+            super().__init__({"t": pa.table({"region": ["A"]})})
+            self.queries = []
+
+        def execute_arrow(self, sql):
+            self.queries.append(sql)
+            return pa.table({"value": ["A"]}).to_reader()
+
+    recorder = Recorder()
+    ref = SourceRef(connection="fake", table="t", where="id > 0")
+
+    assert distinct_values([(recorder, ref, [ColumnInfo("region", "VARCHAR")], DuckDBDialect())], "region") == ["A"]
+    assert recorder.queries[0].count(" WHERE ") == 1
+    assert "WHERE (id > 0) AND" in recorder.queries[0]
+
+
 def test_planner_uses_connector_dialect_and_schema():
     class Recorder(FakeConnector):
         def __init__(self):

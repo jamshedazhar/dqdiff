@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pyarrow as pa
 
+from dqdiff.security.redact import redact_text
 from e2e_lib.benchmark import CleanupStat, SeedStat
 from e2e_lib.config import ConfigError, MssqlConfig
 from e2e_lib.datasets import TableSource
@@ -44,8 +45,7 @@ def container_run_args(config: MssqlConfig, password: str, name: str = CONTAINER
     ]
 
 
-def mssql_connection_options(config: MssqlConfig, password: str) -> dict[str, object]:
-    del password
+def mssql_connection_options(config: MssqlConfig) -> dict[str, object]:
     return {
         "server": f"localhost,{config.port}",
         "database": config.database,
@@ -95,6 +95,14 @@ def _insert_batches(table: str, schema: pa.Schema, rows: list[list[object]]) -> 
     return statements
 
 
+def _bulk_insert_sql(table: str, staging: str, remote: str, schema: pa.Schema) -> str:
+    return (
+        f"BULK INSERT [{staging}] FROM '{remote}' WITH "
+        "(FIELDTERMINATOR='\\t', ROWTERMINATOR='0x0a', FIRSTROW=1, TABLOCK); "
+        f"{_staging_insert_sql(table, staging, schema)} DROP TABLE [{staging}];"
+    )
+
+
 def _staging_insert_sql(table: str, staging: str, schema: pa.Schema) -> str:
     specs = column_specs(schema)
     columns = ", ".join(f"CAST(NULLIF([{spec.name}], N'{NULL_SENTINEL}') AS {spec.mssql_type})" for spec in specs)
@@ -122,6 +130,10 @@ class MssqlSeeder:
     @property
     def password(self) -> str:
         return self._password
+
+    def _error_text(self, error: object) -> str:
+        secrets = {"password": self.password, "env": {self.config.password_env: self.password}}
+        return redact_text(str(error), secrets)
 
     def _sqlcmd(self, sql: str, database: str | None = None) -> subprocess.CompletedProcess:
         password = self.password.replace("'", "'\"'\"'")
@@ -206,12 +218,7 @@ class MssqlSeeder:
             )
             if copied.returncode != 0:
                 raise RuntimeError(copied.stderr or copied.stdout)
-            sql = (
-                f"BULK INSERT [{staging}] FROM '{remote}' WITH "
-                "(FIELDTERMINATOR='\\t', ROWTERMINATOR='0x0a', CODEPAGE='65001', FIRSTROW=1, TABLOCK); "
-                f"{_staging_insert_sql(table, staging, source.schema)} DROP TABLE [{staging}];"
-            )
-            result = self._sqlcmd(sql)
+            result = self._sqlcmd(_bulk_insert_sql(table, staging, remote, source.schema))
             if result.returncode != 0:
                 raise RuntimeError(result.stderr or result.stdout)
             return path.stat().st_size
@@ -252,7 +259,7 @@ class MssqlSeeder:
                 bytes_written=0,
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 status="error",
-                error=str(exc),
+                error=self._error_text(exc),
             )
 
     def cleanup(self) -> list[CleanupStat]:
@@ -264,7 +271,9 @@ class MssqlSeeder:
             errors="replace",
         )
         if result.returncode != 0:
-            return [CleanupStat("mssql_container", "remove", "failed", result.stderr or result.stdout)]
+            return [
+                CleanupStat("mssql_container", "remove", "failed", self._error_text(result.stderr or result.stdout))
+            ]
         exists = subprocess.run(
             [self.runtime, "container", "exists", self.container],
             capture_output=True,

@@ -5,12 +5,8 @@ from dqdiff.config.models import SourceRef
 from dqdiff.connectors.base import ColumnLike
 from dqdiff.dialects.base import Dialect
 from dqdiff.errors import MappingValidationError
-from dqdiff.planner.chunks import Chunk, Predicate
+from dqdiff.planner.chunks import INTEGER_TYPES, Chunk, Predicate
 from dqdiff.schema.normalize import physical_name
-
-
-def sql_literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
 
 
 class QueryGenerator:
@@ -46,6 +42,8 @@ class QueryGenerator:
                         value = dt.date.fromisoformat(str(value)[:10])
                     elif type_name.startswith("TIMESTAMP"):
                         value = dt.datetime.fromisoformat(str(value))
+                    elif type_name.startswith(INTEGER_TYPES):
+                        value = int(str(value))
                 except ValueError:
                     pass
         return f"{column} {predicate.op} {dialect.literal(value)}"

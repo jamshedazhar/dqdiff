@@ -77,7 +77,7 @@ def _kv_table(values: dict[str, object]) -> str:
     return _table(["key", "value"], [[key, value] for key, value in values.items()])
 
 
-def render_markdown(benchmark: Benchmark) -> str:
+def render_markdown(benchmark: Benchmark, json_name: str = "e2e-benchmark.json") -> str:
     lines = ["# dqdiff E2E benchmark", "", "## Header", "", _kv_table(benchmark.meta), ""]
     lines.extend(["## Preflight", "", _kv_table(benchmark.preflight), ""])
     lines.extend(
@@ -200,11 +200,9 @@ def render_markdown(benchmark: Benchmark) -> str:
     lines.extend(["## Totals", "", _kv_table(benchmark.totals), ""])
     lines.extend(
         [
-            "## JSON appendix",
+            "## Machine-readable data",
             "",
-            "```json",
-            json.dumps(asdict(benchmark), indent=2, default=str),
-            "```",
+            f"Full per-run data: [`{json_name}`]({json_name})",
             "",
         ]
     )
@@ -213,4 +211,6 @@ def render_markdown(benchmark: Benchmark) -> str:
 
 def write_benchmark(path: Path, benchmark: Benchmark) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_markdown(benchmark), encoding="utf-8")
+    json_path = path.with_suffix(".json")
+    json_path.write_text(json.dumps(asdict(benchmark), indent=2, default=str), encoding="utf-8", newline="\n")
+    path.write_text(render_markdown(benchmark, json_name=json_path.name), encoding="utf-8", newline="\n")

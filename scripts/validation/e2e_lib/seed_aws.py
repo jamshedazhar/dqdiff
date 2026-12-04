@@ -8,6 +8,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from dqdiff.security.redact import redact_text
 from e2e_lib.benchmark import CleanupStat, SeedStat
 from e2e_lib.config import AwsConfig, ConfigError
 from e2e_lib.datasets import TableSource
@@ -33,8 +34,7 @@ def _literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def hive_table_input(database: str, table: str, schema: pa.Schema, location: str) -> dict[str, Any]:
-    del database
+def hive_table_input(table: str, schema: pa.Schema, location: str) -> dict[str, Any]:
     return {
         "Name": table,
         "StorageDescriptor": {
@@ -102,6 +102,10 @@ class AwsSeeder:
         except Exception as exc:
             raise ConfigError(f"S3 bucket {self.config.bucket!r} or Glue catalog is not accessible: {exc}") from exc
 
+    def _error_text(self, exc: Exception) -> str:
+        secrets = {"aws": {"account_id": self.config.account_id, "bucket": self.config.bucket}}
+        return redact_text(str(exc), secrets)
+
     def _hive_count(self, table: str) -> int:
         connection = duckdb.connect()
         try:
@@ -141,7 +145,7 @@ class AwsSeeder:
                 self._hive_tables.add(table)
                 self.glue.create_table(
                     DatabaseName=self.names.hive_database,
-                    TableInput=hive_table_input(self.names.hive_database, table, source.schema, location),
+                    TableInput=hive_table_input(table, source.schema, location),
                 )
                 self.glue.get_table(DatabaseName=self.names.hive_database, Name=table)
                 if verify_read:
@@ -164,7 +168,7 @@ class AwsSeeder:
                     bytes_written=0,
                     duration_ms=int((time.perf_counter() - started) * 1000),
                     status="error",
-                    error=str(exc),
+                    error=self._error_text(exc),
                 )
 
     def _iceberg_qualified(self, table: str) -> str:
@@ -223,7 +227,7 @@ class AwsSeeder:
                 bytes_written=0,
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 status="error",
-                error=str(exc),
+                error=self._error_text(exc),
             )
         finally:
             if connection is not None:
@@ -234,7 +238,7 @@ class AwsSeeder:
             operation()
             stats.append(CleanupStat(resource, action, "ok"))
         except Exception as exc:
-            stats.append(CleanupStat(resource, action, "failed", str(exc)))
+            stats.append(CleanupStat(resource, action, "failed", self._error_text(exc)))
 
     def cleanup(self) -> list[CleanupStat]:
         stats: list[CleanupStat] = []
@@ -273,7 +277,9 @@ class AwsSeeder:
                         stats.append(CleanupStat(f"{self.names.hive_database}.{table}", "drop_table", "ok"))
                     else:
                         stats.append(
-                            CleanupStat(f"{self.names.hive_database}.{table}", "drop_table", "failed", str(exc))
+                            CleanupStat(
+                                f"{self.names.hive_database}.{table}", "drop_table", "failed", self._error_text(exc)
+                            )
                         )
             try:
                 self.glue.delete_database(Name=self.names.hive_database)
@@ -282,7 +288,9 @@ class AwsSeeder:
                 if "EntityNotFound" in str(exc):
                     stats.append(CleanupStat(self.names.hive_database, "drop_database", "ok"))
                 else:
-                    stats.append(CleanupStat(self.names.hive_database, "drop_database", "failed", str(exc)))
+                    stats.append(
+                        CleanupStat(self.names.hive_database, "drop_database", "failed", self._error_text(exc))
+                    )
 
         def delete_prefix() -> None:
             paginator = self.s3.get_paginator("list_objects_v2")

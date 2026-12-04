@@ -100,10 +100,14 @@ def distinct_values(refs: list[Ref], column: str) -> list[str]:
     for connector, ref, columns, dialect in refs:
         physical = physical_name(columns, column)
         quote_fn = dialect.quote if dialect else quote
+        conditions = []
+        if ref.where:
+            conditions.append(f"({ref.where})")
+        conditions.append(f"{quote_fn(physical)} IS NOT NULL")
         base = (
             f"SELECT DISTINCT {quote_fn(physical)} AS {quote_fn('value')} "
-            f"FROM {filtered_relation_sql(ref, dialect, connector.catalog_prefix)} "
-            f"WHERE {quote_fn(physical)} IS NOT NULL ORDER BY {quote_fn('value')}"
+            f"FROM {relation_sql(ref, dialect, connector.catalog_prefix)} "
+            f"WHERE {' AND '.join(conditions)} ORDER BY {quote_fn('value')}"
         )
         sql = (
             dialect.limit_sql(base, MAX_DISTINCT_VALUES + 1)

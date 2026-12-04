@@ -4,10 +4,8 @@ import pytest
 
 DEFAULT_CONFIG = """
 run:
-  datasets: [tpch, tpcds, tlc, edge]
   benchmark: docs/validation/e2e-benchmark.md
   artifacts: .dqdiff-e2e
-  keep: false
   pairs:
     - {id: mssql_to_hive, source: mssql, destination: aws_hive}
     - {id: mssql_to_paimon, source: mssql, destination: dlf_paimon}
@@ -99,6 +97,24 @@ def test_shipped_config_has_seven_pairs_and_defaults():
     assert config.datasets.tpch.volume_lineitem_sf == 0.1
     assert config.datasets.tpcds.store_sales_sf == 0.01
     assert config.datasets.tlc.volume_rows == 1_000_000
+
+
+def test_default_workers_and_target_minutes():
+    from e2e_lib.config import load_config
+
+    config = load_config(Path("scripts/validation/e2e_config.yaml"), DUMMY_ENV)
+
+    assert config.run.workers == 4
+    assert config.run.target_minutes == 15
+
+
+def test_invalid_worker_count_is_rejected(tmp_path):
+    from e2e_lib.config import ConfigError, load_config
+
+    path = tmp_path / "e2e.yaml"
+    path.write_text(DEFAULT_CONFIG.replace("  benchmark:", "  workers: 0\n  benchmark:"), encoding="utf-8")
+    with pytest.raises(ConfigError, match="workers"):
+        load_config(path, DUMMY_ENV)
 
 
 def test_unlimited_memory_limit_is_rejected(tmp_path):

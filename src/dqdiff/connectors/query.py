@@ -1,5 +1,3 @@
-from collections.abc import Sequence
-
 import pyarrow as pa
 
 from dqdiff.config.models import SourceRef
@@ -32,7 +30,3 @@ def columns_from_schema(schema: pa.Schema) -> list[ColumnInfo]:
 def columns_from_query(connector: Connector, ref: SourceRef) -> list[ColumnInfo]:
     table = connector.execute_arrow(query_schema_sql(ref)).read_all()
     return columns_from_schema(table.schema)
-
-
-def projection_sql(columns: Sequence[str], quote) -> str:
-    return ", ".join(quote(column) for column in columns) or "*"

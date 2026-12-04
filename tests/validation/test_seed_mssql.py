@@ -11,7 +11,7 @@ def test_container_args_and_connection_options():
         password_env="DQDIFF_MSSQL_PASSWORD",
     )
     args = container_run_args(config, "P@ssw0rd!")
-    options = mssql_connection_options(config, "P@ssw0rd!")
+    options = mssql_connection_options(config)
 
     assert "-p" in args and "51433:1433" in args
     assert "ACCEPT_EULA=Y" in args
@@ -37,6 +37,17 @@ def test_container_name_includes_run_id():
     )
 
     assert "run_123" in seeder.container
+
+
+def test_bulk_insert_sql_is_linux_compatible():
+    import pyarrow as pa
+    from e2e_lib.seed_mssql import _bulk_insert_sql
+
+    sql = _bulk_insert_sql("t", "t_staging", "/tmp/t.tsv", pa.schema([pa.field("id", pa.int64())]))
+
+    assert "BULK INSERT" in sql
+    assert "FIELDTERMINATOR" in sql
+    assert "CODEPAGE" not in sql
 
 
 def test_mssql_staging_sql_has_all_text_columns():

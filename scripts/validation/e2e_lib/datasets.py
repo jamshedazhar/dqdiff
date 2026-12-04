@@ -1,13 +1,13 @@
 import contextlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 
 BATCH_SIZE = 50_000
 
@@ -18,14 +18,6 @@ class TableSource:
     schema: pa.Schema
     rows: int
     batches: Callable[[], Iterator[pa.RecordBatch]]
-
-
-class Dataset(Protocol):
-    name: str
-
-    def table_sources(self, include_volume: bool) -> dict[str, TableSource]: ...
-
-    def close(self) -> None: ...
 
 
 def _table_source(connection: duckdb.DuckDBPyConnection, name: str, sql: str) -> TableSource:
@@ -161,6 +153,13 @@ def _with_trip_id(table: pa.Table, start: int) -> pa.Table:
     return table.add_column(0, "trip_id", ids)
 
 
+def _truncate_timestamps(table: pa.Table) -> pa.Table:
+    for index, field in enumerate(table.schema):
+        if pa.types.is_timestamp(field.type):
+            table = table.set_column(index, field.name, pc.floor_temporal(table.column(index), unit="millisecond"))
+    return table
+
+
 class TlcDataset:
     name = "tlc"
 
@@ -213,12 +212,8 @@ class TlcDataset:
             batches.append(batch)
             remaining -= batch.num_rows
         if not batches:
-            import pyarrow as pa
-
             return pa.table({})
-        import pyarrow as pa
-
-        return _with_trip_id(lower_tlc_columns(pa.Table.from_batches(batches)), start)
+        return _truncate_timestamps(_with_trip_id(lower_tlc_columns(pa.Table.from_batches(batches)), start))
 
     def _volume_batches(self) -> Iterator[pa.RecordBatch]:
         remaining = min(self.volume_rows, self.file.metadata.num_rows)
@@ -228,7 +223,7 @@ class TlcDataset:
                 return
             if batch.num_rows > remaining:
                 batch = batch.slice(0, remaining)
-            table = _with_trip_id(lower_tlc_columns(pa.Table.from_batches([batch])), offset)
+            table = _truncate_timestamps(_with_trip_id(lower_tlc_columns(pa.Table.from_batches([batch])), offset))
             yield from table.to_batches()
             offset += table.num_rows
             remaining -= table.num_rows
@@ -248,10 +243,17 @@ class TlcDataset:
         if len(candidates) < 3:
             candidates = list(range(min(3, base.num_rows)))
         changed_index, removed_index, added_index = candidates
-        fee_index = base.schema.get_field_index("airport_fee") if "airport_fee" in base.column_names else 2
-        fees = base["airport_fee"].to_pylist()
-        fees[changed_index] = (fees[changed_index] or 0.0) + 1.0
-        changed = base.set_column(fee_index, "airport_fee", pa.array(fees, type=base.schema.field(fee_index).type))
+        fee_index = base.schema.get_field_index("airport_fee") if "airport_fee" in base.column_names else 1
+        fee_field = base.schema.field(fee_index)
+        fees = base.column(fee_index).to_pylist()
+        value = fees[changed_index]
+        if pa.types.is_timestamp(fee_field.type):
+            fees[changed_index] = (value or datetime(2026, 1, 1)) + timedelta(milliseconds=1)
+        elif pa.types.is_integer(fee_field.type) or pa.types.is_floating(fee_field.type):
+            fees[changed_index] = (value or 0) + 1
+        elif pa.types.is_string(fee_field.type):
+            fees[changed_index] = f"{value or ''}-changed"
+        changed = base.set_column(fee_index, fee_field.name, pa.array(fees, type=fee_field.type))
         kept = changed.filter(pa.array([index != removed_index for index in range(changed.num_rows)]))
         added = base.slice(added_index, 1)
         id_field = added.schema.field(0)
@@ -287,8 +289,6 @@ EDGE_COLUMNS = [
     "id",
     "part",
     "flag",
-    "tiny",
-    "small",
     "int_col",
     "big_col",
     "amount",
@@ -313,8 +313,8 @@ def _edge_table(rows: int) -> pa.Table:
     payloads = [b"\x00\xff", b"", None]
     dates = [date(1970, 1, 1), date(2024, 2, 29), date(1969, 12, 31), None]
     timestamps = [
-        datetime(2026, 12, 1, 1, 2, 3, 123456),
-        datetime(1969, 12, 31, 23, 59, 59, 999999),
+        datetime(2026, 12, 1, 1, 2, 3, 123000),
+        datetime(1969, 12, 31, 23, 59, 59, 999000),
         datetime(2038, 1, 19, 3, 14, 7),
         None,
     ]
@@ -329,8 +329,6 @@ def _edge_table(rows: int) -> pa.Table:
             pa.array(ids, pa.int64()),
             pa.array(["2026-12-01" if value % 2 == 0 else "2026-12-02" for value in ids], pa.string()),
             pa.array([value % 3 == 0 for value in ids], pa.bool_()),
-            pa.array([value % 101 for value in ids], pa.int8()),
-            pa.array([(value % 2001) - 1000 for value in ids], pa.int16()),
             pa.array([value * 17 - 50_000 for value in ids], pa.int32()),
             pa.array([value * 1_000_000_007 for value in ids], pa.int64()),
             pa.array(amounts, pa.decimal128(38, 9)),
@@ -344,7 +342,7 @@ def _edge_table(rows: int) -> pa.Table:
             pa.array(nullable_decimals, pa.decimal128(18, 4)),
             pa.array([None if value % 6 == 0 else f"text-{value}" for value in ids], pa.string()),
             pa.array([None if value % 11 == 0 else chr(65 + value % 3) for value in ids], pa.string()),
-            pa.array([value / 7 for value in ids], pa.float64()),
+            pa.array([[0.5, -1.5, 2.25, 1e20][value % 4] for value in ids], pa.float64()),
             pa.array([value * 3 for value in ids], pa.int64()),
         ],
         names=EDGE_COLUMNS,

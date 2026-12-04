@@ -1,11 +1,11 @@
 import contextlib
-import datetime as dt
 import time
-from decimal import Decimal
+import types
 from typing import Any
 
 import pyarrow as pa
 
+from dqdiff.security.redact import redact_text
 from e2e_lib.benchmark import CleanupStat, SeedStat
 from e2e_lib.config import ConfigError, MaxComputeConfig
 from e2e_lib.datasets import TableSource
@@ -15,19 +15,14 @@ PREFLIGHT_DDL = (
     "CREATE TABLE `{table}` ("
     "`tiny` TINYINT, `small` SMALLINT, `int_col` INT, `flag` BOOLEAN, "
     "`amount` DECIMAL(38,9), `text` STRING, `payload` BINARY, "
-    "`event_date` DATE, `event_ts` TIMESTAMP)"
+    "`event_date` DATE, `event_ts` DATETIME)"
 )
 PREFLIGHT_INSERT = (
     "INSERT INTO `{table}` VALUES ("
-    "1, 1, 1, TRUE, 1.000000000, 'x', UNHEX('00FF'), "
-    "DATE '2026-12-01', TIMESTAMP '2026-12-01 00:00:00.123456')"
+    "CAST(1 AS TINYINT), CAST(1 AS SMALLINT), CAST(1 AS INT), TRUE, "
+    "CAST(1.000000000 AS DECIMAL(38,9)), 'x', UNHEX('00FF'), "
+    "DATE '2026-12-01', DATETIME '2026-12-01 00:00:00')"
 )
-
-
-def maxcompute_record(value: object) -> object:
-    if isinstance(value, (dt.datetime, dt.date, Decimal, bytes)):
-        return value
-    return value
 
 
 def _reader_table(reader: Any) -> pa.Table:
@@ -36,6 +31,22 @@ def _reader_table(reader: Any) -> pa.Table:
     if hasattr(reader, "to_arrow_table"):
         return reader.to_arrow_table()
     return pa.Table.from_batches(list(reader))
+
+
+def _stub_pandas_type_check() -> None:
+    # PyODPS 0.13.3's ArrowWriter.write references pd.DataFrame even when pandas
+    # is absent. This shim only satisfies that isinstance check; data stays Arrow.
+    try:
+        import odps.tunnel.io.writer as odps_writer
+    except ImportError:
+        return
+
+    if getattr(odps_writer, "pd", None) is None:
+
+        class _NoPandasDataFrame:
+            pass
+
+        odps_writer.pd = types.SimpleNamespace(DataFrame=_NoPandasDataFrame)
 
 
 class MaxComputeSeeder:
@@ -56,7 +67,10 @@ class MaxComputeSeeder:
     def client(self):
         if self._client is None:
             import odps
+            from odps import options
 
+            options.local_timezone = False
+            _stub_pandas_type_check()
             self._client = odps.ODPS(
                 access_id=self.credentials.get("access_key_id"),
                 secret_access_key=self.credentials.get("access_key_secret"),
@@ -67,6 +81,10 @@ class MaxComputeSeeder:
 
     def table_name(self, base: str) -> str:
         return f"dqdiff_e2e_{self.run_id}_{base}"
+
+    def _error_text(self, exc: Exception) -> str:
+        secrets = {"credentials": self.credentials, "project": self.config.project}
+        return redact_text(str(exc), secrets)
 
     def _execute(self, sql: str) -> None:
         self.client.execute_sql(sql).wait_for_success()
@@ -110,13 +128,10 @@ class MaxComputeSeeder:
             self._execute(maxcompute_create_table_sql(physical, source.schema))
             self._tables.add(physical)
             target = self.client.get_table(physical)
-            writer = target.open_writer()
+            writer = target.open_writer(arrow=True)
             try:
                 for batch in source.batches():
-                    records = [
-                        tuple(maxcompute_record(row[name]) for name in batch.schema.names) for row in batch.to_pylist()
-                    ]
-                    writer.write(records)
+                    writer.write(batch)
             finally:
                 writer.close()
             count = self._count(physical)
@@ -138,7 +153,7 @@ class MaxComputeSeeder:
                 bytes_written=0,
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 status="error",
-                error=str(exc),
+                error=self._error_text(exc),
             )
 
     def cleanup(self) -> list[CleanupStat]:
@@ -148,5 +163,5 @@ class MaxComputeSeeder:
                 self.client.delete_table(table)
                 stats.append(CleanupStat(table, "drop_table", "ok"))
             except Exception as exc:
-                stats.append(CleanupStat(table, "drop_table", "failed", str(exc)))
+                stats.append(CleanupStat(table, "drop_table", "failed", self._error_text(exc)))
         return stats

@@ -1,18 +1,33 @@
-def test_maxcompute_record_preserves_typed_values():
-    import datetime as dt
-    from decimal import Decimal
+def test_maxcompute_seeder_disables_local_timezone(monkeypatch):
+    import sys
+    import types
 
-    from e2e_lib.seed_maxcompute import maxcompute_record
+    from e2e_lib.config import MaxComputeConfig
+    from e2e_lib.seed_maxcompute import MaxComputeSeeder
 
-    moment = dt.datetime(2026, 12, 1, 1, 2, 3, 123456)
-    amount = Decimal("1.234567890")
-    assert maxcompute_record(moment) == moment
-    assert maxcompute_record(amount) == amount
-    assert maxcompute_record(b"\x00\xff") == b"\x00\xff"
+    fake_odps = types.ModuleType("odps")
+    fake_odps.options = types.SimpleNamespace(local_timezone=True)
+    fake_odps.ODPS = lambda **kwargs: object()
+    monkeypatch.setitem(sys.modules, "odps", fake_odps)
+
+    seeder = MaxComputeSeeder(
+        MaxComputeConfig(project="p", endpoint="https://example"),
+        {"access_key_id": "a", "access_key_secret": "b"},
+        "r1",
+    )
+
+    assert seeder.client is not None
+    assert fake_odps.options.local_timezone is False
 
 
-def test_maxcompute_seeder_writes_batches_and_drops_tables():
+def test_maxcompute_seeder_writes_batches_and_drops_tables(monkeypatch):
+    import e2e_lib.seed_maxcompute as seed_maxcompute
     import pyarrow as pa
+
+    def fail_stub():
+        raise AssertionError("injected clients must not touch the PyODPS stub")
+
+    monkeypatch.setattr(seed_maxcompute, "_stub_pandas_type_check", fail_stub)
     from e2e_lib.config import MaxComputeConfig
     from e2e_lib.datasets import TableSource
     from e2e_lib.seed_maxcompute import MaxComputeSeeder
@@ -23,14 +38,16 @@ def test_maxcompute_seeder_writes_batches_and_drops_tables():
         def __init__(self):
             self.rows = 0
 
-        def write(self, records):
-            self.rows += len(records)
+        def write(self, batch):
+            assert hasattr(batch, "num_rows")
+            self.rows += batch.num_rows
 
         def close(self):
             calls.append(("close", self.rows))
 
     class FakeTable:
-        def open_writer(self):
+        def open_writer(self, arrow=False):
+            calls.append(("arrow", arrow))
             return FakeWriter()
 
     class FakeReader:
@@ -91,6 +108,10 @@ def test_maxcompute_seeder_writes_batches_and_drops_tables():
     assert stat.rows == 2
     assert any("SELECT 1" in str(call[1]) for call in calls if call[0] == "sql")
     assert any("CREATE TABLE" in str(call[1]) for call in calls if call[0] == "sql")
+    insert_sql = next(str(call[1]) for call in calls if call[0] == "sql" and "INSERT INTO" in str(call[1]))
+    assert "CAST(1 AS TINYINT)" in insert_sql
+    assert "CAST(1 AS SMALLINT)" in insert_sql
+    assert ("arrow", True) in calls
     assert any(call[0] == "close" and call[1] == 2 for call in calls)
     assert any(call[0] == "drop" for call in calls)
     assert cleanup

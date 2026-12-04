@@ -12,7 +12,7 @@ The hardening plan is complete except for the AWS Glue and DLF Paimon live check
 - Lint/format: `uv run ruff check .` and `uv run ruff format --check .` -> clean.
 - Real `duck_diff` extension: default mismatch summary and bounded drilldown pass (`tests/test_duckdiff_integration.py`, `tests/test_bounded_drilldown.py`).
 - Real Podman databases: **12 passed** against MySQL 8.4, PostgreSQL 17, SQL Server 2022, and Oracle Free 23-slim (final run 77.6 s).
-- Real MaxCompute: **1 passed** against the existing `test_jam` project; disposable table created and dropped.
+- Real MaxCompute: **1 passed** against the existing `example_project`; disposable table created and dropped.
 - Scale: 10M-row chunked/clean test passed in ~25 s; 100M opt-in not run.
 - Packaging: wheel and sdist built successfully.
 
@@ -55,7 +55,7 @@ Bugs found and fixed during this validation:
 
 ## MaxCompute validation
 
-Project: `test_jam` (pre-existing; no project was created). Table `dqdiff_validation_<timestamp>` was created with BIGINT, STRING, DECIMAL(18,4), DOUBLE, DATETIME, and BINARY columns, populated with three rows, compared against DuckDB:
+Project: `example_project` (pre-existing; no project was created). Table `dqdiff_validation_<timestamp>` was created with BIGINT, STRING, DECIMAL(18,4), DOUBLE, DATETIME, and BINARY columns, populated with three rows, compared against DuckDB:
 
 - clean run: `clean`, `identical=3`;
 - one-row changed decimal: `mismatch`, `different=1`;
@@ -84,10 +84,10 @@ No AWS CLI and no AWS credentials are available in this environment. The Glue at
 {"catalogs":[],"nextPageToken":null,"prepayResource":[]}
 ```
 
-The catalog referenced by the earlier plan (`clg-paimon-...`/`dlf_dev`) has been deleted. Creating a disposable catalog is denied:
+The catalog referenced by the earlier plan has been deleted. Creating a disposable catalog is denied:
 
 ```text
-403: User acs:ram::5325465524495559:user/testuser doesn't have privilege
+403: the validation user does not have permission to create a catalog
 CREATECATALOG on CATALOG *
 ```
 

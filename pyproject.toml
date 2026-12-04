@@ -1,13 +1,13 @@
 [project]
 name = "dqdiff"
 version = "0.1.0"
-description = "Laptop-scale cross-source schema and data parity"
+description = "Cross-source schema and data parity"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
-authors = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
-maintainers = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
+authors = [{ name = "Jamshed" }]
+maintainers = [{ name = "Jamshed" }]
 keywords = ["duckdb", "data-quality", "diff", "glue", "paimon", "maxcompute"]
 classifiers = [
   "Development Status :: 4 - Beta",

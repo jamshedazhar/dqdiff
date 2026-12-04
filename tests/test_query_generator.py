@@ -30,6 +30,21 @@ def test_fingerprint_sql_for_table():
     assert "status = 'ok'" in sql
 
 
+def test_integer_predicates_emit_unquoted_literals():
+    sql = QueryGenerator().fingerprint_sql(
+        ref(),
+        DuckDBDialect(),
+        columns(),
+        ["id"],
+        Chunk("c1", (Predicate("id", ">=", "0"), Predicate("id", "<=", "99"))),
+        "md5",
+    )
+
+    assert '"id" >= 0' in sql
+    assert '"id" <= 99' in sql
+    assert "\"id\" >= '0'" not in sql
+
+
 def test_fingerprint_sql_qualifies_attached_catalog():
     source = SourceRef(connection="glue", database="sales", table="orders")
 
@@ -105,7 +120,7 @@ def test_fingerprint_sql_maps_logical_names_to_physical_columns():
     )
 
     assert '"cust_id" AS "customer_id"' in sql
-    assert "\"cust_id\" = '1'" in sql
+    assert '"cust_id" = 1' in sql
 
 
 def test_predicate_literals_are_escaped():

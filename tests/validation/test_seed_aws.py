@@ -13,7 +13,7 @@ def test_hive_table_input_uses_parquet_and_expected_columns():
     import pyarrow as pa
     from e2e_lib.seed_aws import hive_table_input
 
-    spec = hive_table_input("db", "t", pa.schema([pa.field("id", pa.int64())]), "s3://bucket/path/")
+    spec = hive_table_input("t", pa.schema([pa.field("id", pa.int64())]), "s3://bucket/path/")
 
     assert spec["Name"] == "t"
     assert spec["StorageDescriptor"]["Location"] == "s3://bucket/path/"

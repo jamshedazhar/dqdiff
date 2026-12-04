@@ -106,4 +106,5 @@ class MSSQLConnector(DuckDBCatalogBase):
             columns,
             tsql_quote,
             int(self.config.options.get("key_batch_size", 1_000)),
+            row_value_in=False,
         )

@@ -34,7 +34,7 @@ uv run pytest tests/test_scale.py -q -m scale
 DQDIFF_SCALE_100M=1 uv run pytest tests/test_scale.py::test_100m_rows_opt_in -q -m scale
 ```
 
-The 10M test asserts ten chunks, a clean report, segment-prepass execution, a configured memory limit, and no staging data left behind. The 100M test additionally requires the environment opt-in and asserts twenty chunks.
+The 10M test asserts ten chunks, a clean report, segment-prepass execution, a configured memory limit, and no staging data left behind. The 100M test also requires the environment opt-in and asserts twenty chunks.
 
 ## Measured baseline
 

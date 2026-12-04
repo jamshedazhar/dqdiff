@@ -53,10 +53,10 @@ class MSSQLDialect(DuckDBDialect):
         if tag == "ts":
             return f"CONVERT(VARCHAR(32), FORMAT({expr}, 'yyyy-MM-dd HH:mm:ss.ffffff', 'en-US')) COLLATE {UTF8}"
         if tag == "bool":
-            return f"CASE WHEN {expr} THEN '1' ELSE '0' END"
+            return f"CASE WHEN {expr} = 1 THEN '1' ELSE '0' END"
         if tag == "bin":
             return f"UPPER(CONVERT(VARCHAR(MAX), {expr}, 2))"
-        return f"CONVERT(VARCHAR(MAX), {expr}) COLLATE {UTF8}"
+        return f"CONVERT(VARCHAR(MAX), {expr} COLLATE {UTF8})"
 
     def key_expr(self, columns: Sequence[ColumnLike]) -> str:
         parts = []

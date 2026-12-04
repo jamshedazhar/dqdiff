@@ -11,7 +11,6 @@ from dqdiff.runtime.paths import parse_size
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 KNOWN_PAIRS = {"aws_hive", "aws_iceberg", "dlf_paimon", "maxcompute", "mssql"}
-KNOWN_DATASETS = {"tpch", "tpcds", "tlc", "edge"}
 
 
 class ConfigError(Exception):
@@ -59,17 +58,14 @@ class PairConfig(BaseModel):
 class RunConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    datasets: list[str] = Field(default_factory=lambda: ["tpch", "tpcds", "tlc", "edge"])
     benchmark: Path = Path("docs/validation/e2e-benchmark.md")
     artifacts: Path = Path(".dqdiff-e2e")
-    keep: bool = False
+    workers: int = 4
+    target_minutes: int = 15
     pairs: list[PairConfig]
 
     @model_validator(mode="after")
-    def _known_datasets_and_pairs(self) -> "RunConfig":
-        unknown = [dataset for dataset in self.datasets if dataset not in KNOWN_DATASETS]
-        if unknown:
-            raise ValueError(f"unknown datasets: {unknown}")
+    def _validate_run(self) -> "RunConfig":
         seen: set[str] = set()
         for pair in self.pairs:
             if pair.id in seen:
@@ -77,6 +73,10 @@ class RunConfig(BaseModel):
             seen.add(pair.id)
         if not self.pairs:
             raise ValueError("at least one pair is required")
+        if not 1 <= self.workers <= 16:
+            raise ValueError("run.workers must be between 1 and 16")
+        if self.target_minutes < 1:
+            raise ValueError("run.target_minutes must be positive")
         return self
 
 

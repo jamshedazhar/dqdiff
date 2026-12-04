@@ -1,4 +1,7 @@
-def test_benchmark_renders_all_sections_and_json_appendix(tmp_path):
+import json
+
+
+def test_benchmark_writes_markdown_and_separate_json(tmp_path):
     from e2e_lib.benchmark import Benchmark, CleanupStat, RunStat, SeedStat, write_benchmark
 
     benchmark = Benchmark(
@@ -39,6 +42,7 @@ def test_benchmark_renders_all_sections_and_json_appendix(tmp_path):
     path = tmp_path / "benchmark.md"
     write_benchmark(path, benchmark)
     text = path.read_text(encoding="utf-8")
+    payload = json.loads((tmp_path / "benchmark.json").read_text(encoding="utf-8"))
 
     assert "# dqdiff E2E benchmark" in text
     assert "## Seeding" in text
@@ -47,8 +51,14 @@ def test_benchmark_renders_all_sections_and_json_appendix(tmp_path):
     assert "## Coverage" in text
     assert "## Cleanup" in text
     assert "## Totals" in text
+    assert "## Machine-readable data" in text
     assert "hive_to_paimon" in text
-    assert "```json" in text
+    assert "benchmark.json" in text
+    assert "```json" not in text
+    assert payload["meta"]["run_id"] == "r1"
+    assert payload["runs"][0]["case"] == "orders_clean"
+    assert b"\r\n" not in path.read_bytes()
+    assert b"\r\n" not in (tmp_path / "benchmark.json").read_bytes()
 
 
 def test_benchmark_does_not_include_secret_values():

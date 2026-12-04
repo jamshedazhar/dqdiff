@@ -1,6 +1,6 @@
 # dqdiff
 
-Laptop-scale schema and data parity across AWS Glue (Hive/Iceberg), Alibaba DLF Paimon, MaxCompute, SQL Server, Oracle, Postgres, and MySQL.
+Schema and data parity across AWS Glue (Hive/Iceberg), Alibaba DLF Paimon, MaxCompute, SQL Server, Oracle, Postgres, and MySQL.
 
 `dqdiff` fingerprints rows at the source with a canonical `(key, row_hash)` contract, compares those fingerprints in DuckDB, and uses `duck_diff` only for the small set of keys that differ. Keyless tables compare the multiset of row hashes.
 
@@ -24,7 +24,7 @@ Glue Hive/Iceberg, SQL Server, PostgreSQL, and MySQL use DuckDB extensions. Duck
 
 All connectors return Arrow `RecordBatchReader` objects. Paimon uses the Rust Arrow SQL context directly, and no dqdiff extra installs pandas or numpy. A core install is about 145 MB; the Paimon extra is about 417 MB; all runtime extras are about 429 MB.
 
-`dqdiff` runs on Windows, Linux, and macOS with Python 3.12–3.13.
+`dqdiff` runs on Windows, Linux, and macOS with Python 3.12 or 3.13.
 
 ## Quickstart
 
@@ -54,7 +54,7 @@ dqdiff run --mapping mapping.yaml --state .dqdiff-state.duckdb --report report.j
 dqdiff cleanup --state .dqdiff-state.duckdb --run-id <id> --temp-dir .dqdiff-tmp
 ```
 
-Requires Python 3.12–3.13. Exit codes: `0` clean, `1` mismatch, `2` runtime error, `3` invalid mapping, configuration, or usage error.
+Requires Python 3.12 or 3.13. Exit codes: `0` clean, `1` mismatch, `2` runtime error, `3` invalid mapping, configuration, or usage error.
 
 `dqdiff run --resume` requires the original `--run-id`. The resume path checks the mapping hash and per-table schema hash; changed tables are re-run from scratch.
 
@@ -80,7 +80,7 @@ LOAD duck_diff;
 
 ## Validation
 
-Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon, including TLS server verification. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks. The cross-source E2E harness is documented in `docs/validation/e2e.md`.
+Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon, including TLS server verification. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks. The cross-source E2E harness is documented in `docs/validation/e2e.md`; its default benchmark runs 119 non-volume cases across all seven pairs with four workers and targets a 15-minute wall clock, while `--volume` adds the two volume cases.
 
 ## Documentation
 

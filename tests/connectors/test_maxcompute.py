@@ -24,6 +24,13 @@ def test_dialect_uses_maxcompute_sql():
     assert "`id`" in sql
 
 
+def test_dialect_uses_to_char_for_date_values():
+    sql = MaxComputeDialect().row_hash([ColumnInfo("d", "DATE")], None, "md5")
+
+    assert "TO_CHAR(" in sql
+    assert "DATE_FORMAT(" not in sql
+
+
 def test_scan_by_keys_batches_large_key_sets(monkeypatch):
     instance = MaxComputeConnector(ConnectionConfig(type="maxcompute"), {})
     captured = []

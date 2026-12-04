@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,7 +13,7 @@ from pathlib import Path
 import psutil
 import yaml
 
-from dqdiff.security.redact import redact_text
+from dqdiff.security.redact import redact_sql, redact_text
 from e2e_lib.cases import ExpectedResult, RunCase, matches
 from e2e_lib.config import HarnessConfig
 from e2e_lib.seed_mssql import mssql_connection_options
@@ -25,7 +26,6 @@ class RunResult:
     report_path: Path
     exit_code: int
     stdout: str
-    stderr: str
     duration_ms: int
     peak_rss_bytes: int
     report: dict | None
@@ -38,7 +38,7 @@ def build_connections(config: HarnessConfig) -> dict[str, dict]:
     aws_common = {"region": config.aws.region}
     if config.aws.account_id:
         aws_common["account_id"] = config.aws.account_id
-    mssql = mssql_connection_options(config.mssql, "")
+    mssql = mssql_connection_options(config.mssql)
     return {
         "aws_hive": {"type": "glue_hive", "options": {**aws_common, "alias": "aws_hive"}},
         "aws_iceberg": {"type": "glue_iceberg", "options": {**aws_common, "alias": "aws_iceberg"}},
@@ -77,7 +77,7 @@ def _table_ref(
     if connection == "maxcompute":
         return {"connection": connection, "table": f"dqdiff_e2e_{run_id}_{table}"}
     if connection == "mssql":
-        return {"connection": connection, "database": config.mssql.database, "table": table}
+        return {"connection": connection, "table": table}
     raise ValueError(f"unknown connection: {connection}")
 
 
@@ -89,16 +89,19 @@ def build_mapping(
 ) -> dict:
     run_id = run_id or "test"
     case = run_case.case
+    source = _table_ref(config, run_case.pair.source, case.source_table, run_id)
+    destination = _table_ref(config, run_case.pair.destination, case.destination_table, run_id)
+    if case.where:
+        source["where"] = case.where
+        destination["where"] = case.where
     table: dict[str, object] = {
         "name": case.id,
-        "source": _table_ref(config, run_case.pair.source, case.source_table, run_id),
-        "destination": _table_ref(config, run_case.pair.destination, case.destination_table, run_id),
+        "source": source,
+        "destination": destination,
         "mode": case.mode,
     }
     if case.key:
         table["key"] = list(case.key)
-    if case.where:
-        table["where"] = case.where
     if case.chunk_by:
         table["chunk_by"] = case.chunk_by
     if case.single_chunk:
@@ -208,14 +211,17 @@ class CaseRunner:
         state_path = root / "state" / f"{run_case.pair.id}__{case.id}.duckdb"
         report_path = root / "reports" / f"{run_case.pair.id}__{case.id}.json"
         log_path = root / "logs" / f"{run_case.pair.id}__{case.id}.log"
+        temp_dir = root / "tmp" / f"{run_case.pair.id}__{case.id}"
         for path in (mapping_path, state_path, report_path, log_path):
             path.parent.mkdir(parents=True, exist_ok=True)
+        temp_dir.mkdir(parents=True, exist_ok=True)
         mapping_path.write_text(
             yaml.safe_dump(
-                build_mapping(self.config, run_case, self.config.runtime.temp_dir, run_id=self.run_id),
+                build_mapping(self.config, run_case, temp_dir, run_id=self.run_id),
                 sort_keys=False,
             ),
             encoding="utf-8",
+            newline="\n",
         )
         command = [
             self._script(),
@@ -226,20 +232,44 @@ class CaseRunner:
             str(state_path),
             "--report",
             str(report_path),
+            "--log-queries",
         ]
         started = time.perf_counter()
+        process: subprocess.Popen[str] | None = None
+        stdout_pipe = None
+        reader: threading.Thread | None = None
         try:
             process = subprocess.Popen(
                 command,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 env={**os.environ, **self.env},
             )
+            stdout_pipe = process.stdout
+            if stdout_pipe is None:
+                raise RuntimeError("subprocess stdout pipe is unavailable")
+            pipe = stdout_pipe
+            prefix = f"[{run_case.pair.id}/{case.id}] "
+            output: list[str] = []
+
+            def pump() -> None:
+                try:
+                    for line in pipe:
+                        redacted = redact_sql(line.rstrip("\n"), {"env": self.secrets})
+                        output.append(redacted)
+                        print(prefix + redacted, flush=True)
+                except (OSError, ValueError):
+                    pass
+
+            reader = threading.Thread(target=pump, name=f"e2e-log-{case.id}", daemon=True)
+            reader.start()
             peak = sample_peak_rss(process.pid, process.poll)
-            stdout, stderr = process.communicate()
+            process.wait()
+            reader.join(timeout=5)
+            stdout = "\n".join(output)
             exit_code = process.returncode or 0
         except Exception as exc:
             return RunResult(
@@ -248,14 +278,28 @@ class CaseRunner:
                 report_path=report_path,
                 exit_code=-1,
                 stdout="",
-                stderr=str(exc),
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 peak_rss_bytes=0,
                 report=None,
                 passed=False,
                 failure_kind="runtime",
-                error=str(exc),
+                error=redact_text(str(exc), {"env": self.secrets}),
             )
+        finally:
+            if process is not None:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        with contextlib.suppress(subprocess.TimeoutExpired):
+                            process.wait(timeout=5)
+                if stdout_pipe is not None:
+                    with contextlib.suppress(Exception):
+                        stdout_pipe.close()
+            if reader is not None and reader.is_alive():
+                reader.join(timeout=5)
         report = None
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -268,15 +312,13 @@ class CaseRunner:
             failure_kind = "runtime"
             error = memory_error
         redacted_out = redact_text(stdout, {"env": self.secrets})
-        redacted_err = redact_text(stderr, {"env": self.secrets})
-        log_path.write_text(redacted_out + "\n" + redacted_err, encoding="utf-8")
+        log_path.write_text(redacted_out + "\n", encoding="utf-8", newline="\n")
         return RunResult(
             case=run_case,
             mapping_path=mapping_path,
             report_path=report_path,
             exit_code=exit_code,
             stdout=redacted_out,
-            stderr=redacted_err,
             duration_ms=int((time.perf_counter() - started) * 1000),
             peak_rss_bytes=peak,
             report=report,

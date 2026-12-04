@@ -49,7 +49,7 @@ class MaxComputeDialect(DuckDBDialect):
         if tag == "f64":
             return self._float_text(expr)
         if tag == "date":
-            return f"DATE_FORMAT({expr}, 'yyyy-MM-dd')"
+            return f"TO_CHAR({expr}, 'yyyy-MM-dd')"
         if tag == "ts":
             fmt = "'%Y-%m-%d %H:%M:%E6S'"
             if (getattr(column, "native_type", "") or "").lower() == "datetime":

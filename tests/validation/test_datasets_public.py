@@ -68,6 +68,36 @@ def test_tlc_lowercases_columns_and_adds_trip_id(tmp_path):
         dataset.close()
 
 
+def test_tlc_truncates_timestamps_to_milliseconds(tmp_path):
+    import datetime as dt
+
+    import pyarrow.parquet as pq
+    from e2e_lib.datasets import TlcDataset
+
+    path = tmp_path / "tlc.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "VendorID": [1, 2, 1],
+                "tpep_pickup_datetime": pa.array(
+                    [dt.datetime(2026, 1, 1, 0, 0, 0, 123456)] * 3,
+                    pa.timestamp("us"),
+                ),
+            }
+        ),
+        path,
+    )
+    dataset = TlcDataset(url="unused", cache_dir=tmp_path, light_rows=3, volume_rows=1, parquet_path=path)
+    try:
+        sources = dataset.table_sources(include_volume=True)
+        base = pa.Table.from_batches(list(sources["e2e_tlc_trips"].batches()))
+        volume = pa.Table.from_batches(list(sources["e2e_tlc_trips_volume"].batches()))
+        assert base["tpep_pickup_datetime"][0].as_py().microsecond == 123000
+        assert volume["tpep_pickup_datetime"][0].as_py().microsecond == 123000
+    finally:
+        dataset.close()
+
+
 def test_tlc_where_filter_excludes_all_bad_rows(tmp_path):
     import pyarrow.compute as pc
     import pyarrow.parquet as pq

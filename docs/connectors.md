@@ -70,7 +70,7 @@ uv run pytest tests/integration/test_real_glue.py -q -m real_aws
 
 # DLF Paimon (creates and drops a database/table in the configured catalog)
 DQDIFF_REAL_ALIYUN=1 \
-DQDIFF_PAIMON_CATALOG=test_jam \
+DQDIFF_PAIMON_CATALOG=example_catalog \
 DQDIFF_PAIMON_REGION=ap-southeast-1 \
 DQDIFF_PAIMON_ENDPOINT=https://dlfnext.ap-southeast-1.aliyuncs.com \
 DQDIFF_PAIMON_OSS_ENDPOINT=oss-ap-southeast-1.aliyuncs.com \

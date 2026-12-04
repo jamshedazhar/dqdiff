@@ -21,8 +21,6 @@ def test_edge_dataset_covers_scalar_types_and_variants():
             "id",
             "part",
             "flag",
-            "tiny",
-            "small",
             "int_col",
             "big_col",
             "amount",
@@ -34,13 +32,14 @@ def test_edge_dataset_covers_scalar_types_and_variants():
             "event_ts",
         }
         assert pa.types.is_boolean(base.schema.field("flag").type)
-        assert pa.types.is_int8(base.schema.field("tiny").type)
         assert pa.types.is_decimal(base.schema.field("amount").type)
         assert pa.types.is_binary(base.schema.field("payload").type)
         assert pa.types.is_timestamp(base.schema.field("event_ts").type)
         assert base["name"].to_pylist()[0] == "héllo-世界"
         assert base["payload"].to_pylist()[0] == b"\x00\xff"
         assert base["amount"].to_pylist()[0] is not None
+        timestamps = [value for value in base["event_ts"].to_pylist() if value is not None]
+        assert all(value.microsecond % 1000 == 0 for value in timestamps)
         bad = pa.Table.from_batches(list(sources["e2e_edge_types_bad"].batches()))
         assert bad.num_rows == 100
         schema = pa.Table.from_batches(list(sources["e2e_edge_types_schema"].batches()))

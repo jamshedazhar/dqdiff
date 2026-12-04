@@ -3,6 +3,7 @@ from typing import Any
 
 import pyarrow as pa
 
+from dqdiff.security.redact import redact_text
 from e2e_lib.benchmark import CleanupStat, SeedStat
 from e2e_lib.config import ConfigError, DlfConfig
 from e2e_lib.datasets import TableSource
@@ -32,11 +33,18 @@ class PaimonSeeder:
         self.run_id = run_id
         self.catalog_options = catalog_options
         self._context = None
-        self._tables: set[str] = set()
 
     @property
     def database(self) -> str:
         return f"dqdiff_e2e_{self.run_id}"
+
+    def _error_text(self, error: object) -> str:
+        secrets = {
+            "credentials": self.credentials,
+            "catalog": self.config.catalog,
+            "options": self.catalog_options or {},
+        }
+        return redact_text(str(error), secrets)
 
     def _options(self) -> dict[str, str]:
         if self.catalog_options is not None:
@@ -91,7 +99,6 @@ class PaimonSeeder:
             count = int(_relation_table(context.sql(f'SELECT count(*) AS n FROM "{table}"'))["n"][0].as_py())
             if count != source.rows:
                 raise ValueError(f"paimon row count {count} != expected {source.rows}")
-            self._tables.add(table)
             return SeedStat(
                 system="dlf_paimon",
                 table=table,
@@ -108,11 +115,10 @@ class PaimonSeeder:
                 bytes_written=0,
                 duration_ms=int((time.perf_counter() - started) * 1000),
                 status="error",
-                error=str(exc),
+                error=self._error_text(exc),
             )
 
     def _sdk_drop_database(self) -> None:
-        from alibabacloud_dlfnext20250310 import models
         from alibabacloud_dlfnext20250310.client import Client
         from alibabacloud_tea_openapi import models as open_api_models
 
@@ -124,7 +130,7 @@ class PaimonSeeder:
                 endpoint=self.config.endpoint,
             )
         )
-        client.drop_database(models.DropDatabaseRequest(name=self.database))
+        client.drop_database(self.config.catalog, self.database)
 
     def cleanup(self) -> list[CleanupStat]:
         if self._context is None:
@@ -142,7 +148,7 @@ class PaimonSeeder:
                         f"{self.database}_paimon",
                         "drop_database",
                         "failed",
-                        f"{exc}; fallback: {fallback_exc}",
+                        self._error_text(f"{exc}; fallback: {fallback_exc}"),
                     )
                 ]
         finally:

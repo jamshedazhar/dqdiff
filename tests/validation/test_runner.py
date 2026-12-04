@@ -31,6 +31,139 @@ def test_build_mapping_contains_runtime_and_no_secrets():
     assert "secret" not in str(mapping).lower()
 
 
+def test_build_mapping_puts_where_on_both_sides():
+    from pathlib import Path
+
+    from e2e_lib.cases import Case, ExpectedResult, RunCase
+    from e2e_lib.config import load_config
+    from e2e_lib.runner import build_mapping
+
+    config = load_config(
+        Path("scripts/validation/e2e_config.yaml"),
+        {
+            "DQDIFF_GLUE_BUCKET": "bucket",
+            "DQDIFF_PAIMON_CATALOG": "catalog",
+            "DQDIFF_MAXCOMPUTE_PROJECT": "project",
+        },
+    )
+    case = Case(
+        "orders_where",
+        "tpch",
+        "e2e_tpch_orders",
+        "e2e_tpch_orders_bad",
+        ExpectedResult("clean", 0),
+        key=("o_orderkey",),
+        where="o_orderstatus = 'O'",
+    )
+    mapping = build_mapping(config, RunCase(config.run.pairs[0], case), Path(".tmp"))
+    table = mapping["tables"][0]
+
+    assert "where" not in table
+    assert table["source"]["where"] == "o_orderstatus = 'O'"
+    assert table["destination"]["where"] == "o_orderstatus = 'O'"
+
+
+def test_build_mapping_uses_mssql_default_schema():
+    from pathlib import Path
+
+    from e2e_lib.cases import Case, ExpectedResult, RunCase
+    from e2e_lib.config import load_config
+    from e2e_lib.runner import build_mapping
+
+    config = load_config(
+        Path("scripts/validation/e2e_config.yaml"),
+        {
+            "DQDIFF_GLUE_BUCKET": "bucket",
+            "DQDIFF_PAIMON_CATALOG": "catalog",
+            "DQDIFF_MAXCOMPUTE_PROJECT": "project",
+        },
+    )
+    pair = next(pair for pair in config.run.pairs if pair.source == "mssql")
+    case = Case(
+        "orders_clean",
+        "tpch",
+        "e2e_tpch_orders",
+        "e2e_tpch_orders",
+        ExpectedResult("clean", 0),
+        key=("o_orderkey",),
+    )
+
+    mapping = build_mapping(config, RunCase(pair, case), Path(".tmp"))
+    source = mapping["tables"][0]["source"]
+
+    assert source["connection"] == "mssql"
+    assert "database" not in source
+
+
+def test_case_runner_terminates_child_when_sampling_fails(tmp_path, monkeypatch):
+    import e2e_lib.runner as runner_module
+    from e2e_lib.cases import Case, ExpectedResult, RunCase
+    from e2e_lib.runner import CaseRunner
+
+    config = _config()
+    pair = config.run.pairs[0]
+    case = Case(
+        "orders_clean",
+        "tpch",
+        "e2e_tpch_orders",
+        "e2e_tpch_orders",
+        ExpectedResult("clean", 0),
+        key=("o_orderkey",),
+    )
+
+    class FakeStdout:
+        def __init__(self):
+            self.closed = False
+
+        def __iter__(self):
+            return iter(())
+
+        def close(self):
+            self.closed = True
+
+    class FakeProcess:
+        pid = 1234
+        returncode = None
+
+        def __init__(self):
+            self.stdout = FakeStdout()
+            self.terminated = False
+            self.killed = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self, timeout=None):
+            self.returncode = -15
+            return self.returncode
+
+    process = FakeProcess()
+
+    def fake_popen(*args, **kwargs):
+        return process
+
+    def fail_sampling(pid, poll):
+        raise RuntimeError("secret sampling failure")
+
+    monkeypatch.setattr(runner_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(runner_module, "sample_peak_rss", fail_sampling)
+
+    result = CaseRunner(config, "run1", tmp_path, {"PASSWORD": "secret"}).run(RunCase(pair, case))
+
+    assert result.passed is False
+    assert result.failure_kind == "runtime"
+    assert "secret" not in (result.error or "")
+    assert process.terminated is True
+    assert process.killed is False
+    assert process.stdout.closed is True
+
+
 def test_classify_accepts_expected_incompatible_exit_2():
     from e2e_lib.cases import ExpectedResult
     from e2e_lib.runner import classify
