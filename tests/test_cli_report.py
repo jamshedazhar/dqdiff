@@ -3,7 +3,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from dqdiff.cli import app
-from dqdiff.engine.orchestrator import RunReport, TableOutcome
+from dqdiff.engine.orchestrator import RunReport, RuntimeStats, TableOutcome
 from dqdiff.report.json import format_json
 from dqdiff.report.summary import format_summary
 
@@ -118,6 +118,28 @@ def test_summary_format():
     assert "sales.orders" in text
     assert "mismatch" in text
     assert "different=3" in text
+
+
+def test_report_json_and_summary_include_runtime_stats():
+    runtime = RuntimeStats(
+        duckdb_memory_limit="1GB",
+        rss_guard_percent=60,
+        threads=4,
+        max_rows_per_chunk=100000,
+        max_temp_bytes="2GB",
+        temp_dir=".dqdiff-e2e/tmp",
+        peak_rss_bytes=500,
+    )
+    report = RunReport("r1", "clean", [], runtime=runtime)
+
+    payload = format_json(report)
+    text = format_summary(report)
+
+    assert '"runtime":' in payload
+    assert '"duckdb_memory_limit": "1GB"' in payload
+    assert '"peak_rss_bytes": 500' in payload
+    assert "memory_limit=1GB" in text
+    assert "peak_rss=500" in text
 
 
 def test_cleanup_rejects_path_traversal(tmp_path):

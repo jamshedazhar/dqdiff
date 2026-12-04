@@ -7,6 +7,12 @@ def format_summary(report: RunReport) -> str:
         f"hash {report.hash_function} v{report.hash_version}\t"
         f"duration_ms={report.duration_ms}\tstaged_bytes={report.staged_bytes}",
     ]
+    if report.runtime is not None:
+        lines.append(
+            f"memory_limit={report.runtime.duckdb_memory_limit}\t"
+            f"peak_rss={report.runtime.peak_rss_bytes}\t"
+            f"rss_guard_percent={report.runtime.rss_guard_percent}"
+        )
     for table in report.tables:
         line = (
             f"{table.name}\t{table.status}\tschema={table.schema_status}"

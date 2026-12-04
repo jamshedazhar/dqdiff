@@ -44,6 +44,17 @@ def test_memory_guard_allows_at_budget():
     guard.check()
 
 
+def test_memory_guard_tracks_peak_rss():
+    values = iter([100, 500, 300])
+    guard = MemoryGuard(lambda: next(values), limit_percent=70, total_bytes=1000)
+
+    guard.check()
+    guard.check()
+    guard.check()
+
+    assert guard.peak_rss_bytes == 500
+
+
 def test_staging_roundtrip_and_delete(tmp_path):
     with DuckDBSession(runtime(tmp_path)) as session:
         staging = StagingArea(session, tmp_path / "stage", "0123456789abcdef0123456789abcdef")

@@ -15,6 +15,7 @@ def format_json(report: RunReport) -> str:
             "duration_ms": report.duration_ms,
         },
         "staged_bytes": report.staged_bytes,
+        "runtime": asdict(report.runtime) if report.runtime else None,
         "tables": [asdict(table) for table in report.tables],
     }
     return json.dumps(payload, indent=2, default=str)

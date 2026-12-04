@@ -46,6 +46,17 @@ class TableOutcome:
 
 
 @dataclass
+class RuntimeStats:
+    duckdb_memory_limit: str
+    rss_guard_percent: int
+    threads: int
+    max_rows_per_chunk: int
+    max_temp_bytes: str
+    temp_dir: str
+    peak_rss_bytes: int
+
+
+@dataclass
 class RunReport:
     run_id: str
     status: str
@@ -56,6 +67,7 @@ class RunReport:
     finished_at: str = ""
     duration_ms: int = 0
     staged_bytes: int = 0
+    runtime: RuntimeStats | None = None
 
 
 class Orchestrator:
@@ -147,6 +159,15 @@ class Orchestrator:
                     finished_at=datetime.now(UTC).isoformat(),
                     duration_ms=int((time.perf_counter() - started) * 1000),
                     staged_bytes=staging.total_bytes_written,
+                    runtime=RuntimeStats(
+                        duckdb_memory_limit=self.config.runtime.duckdb_memory_limit,
+                        rss_guard_percent=self.config.runtime.rss_guard_percent,
+                        threads=self.config.runtime.threads,
+                        max_rows_per_chunk=self.config.runtime.max_rows_per_chunk,
+                        max_temp_bytes=self.config.runtime.max_temp_bytes,
+                        temp_dir=str(self.config.runtime.temp_dir),
+                        peak_rss_bytes=guard.peak_rss_bytes,
+                    ),
                 )
             finally:
                 self._close_connectors()

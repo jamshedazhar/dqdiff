@@ -16,9 +16,11 @@ class MemoryGuard:
         total = total_bytes if total_bytes is not None else psutil.virtual_memory().total
         self.rss_reader = rss_reader
         self.limit_bytes = int(total * limit_percent / 100)
+        self.peak_rss_bytes = 0
 
     def check(self) -> None:
         rss = self.rss_reader()
+        self.peak_rss_bytes = max(self.peak_rss_bytes, rss)
         if rss > self.limit_bytes:
             raise MemoryBudgetExceeded(f"process RSS {rss} exceeds budget {self.limit_bytes} bytes")
 

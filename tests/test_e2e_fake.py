@@ -77,6 +77,10 @@ def test_keyed_run_reports_all_difference_classes(tmp_path):
     assert table.status == "mismatch"
     assert (table.different, table.left_only, table.right_only) == (1, 1, 1)
     assert len(diff.calls) == 1
+    assert report.runtime is not None
+    assert report.runtime.duckdb_memory_limit == "40%"
+    assert report.runtime.rss_guard_percent == 70
+    assert report.runtime.peak_rss_bytes > 0
     text = format_summary(report)
     assert "SECRET_LEFT_VALUE" not in text
     assert "SECRET_RIGHT_VALUE" not in text
