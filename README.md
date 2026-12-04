@@ -1,5 +1,10 @@
 # dqdiff
 
+[![CI](https://github.com/jamshedazhar/dqdiff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamshedazhar/dqdiff/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/dqdiff)](https://pypi.org/project/dqdiff/)
+[![Python](https://img.shields.io/pypi/pyversions/dqdiff)](https://pypi.org/project/dqdiff/)
+[![License](https://img.shields.io/pypi/l/dqdiff)](https://github.com/jamshedazhar/dqdiff/blob/main/LICENSE)
+
 Schema and data parity across AWS Glue (Hive/Iceberg), Alibaba DLF Paimon, MaxCompute, SQL Server, Oracle, Postgres, and MySQL.
 
 `dqdiff` fingerprints rows at the source with a canonical `(key, row_hash)` contract, compares those fingerprints in DuckDB, and uses `duck_diff` only for the small set of keys that differ. Keyless tables compare the multiset of row hashes.
@@ -84,11 +89,17 @@ Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hiv
 
 ## Documentation
 
+- Architecture: `docs/architecture.md`
+- Hash contract: `docs/hash-contract.md`
+- CLI: `docs/cli.md`
 - Connector matrix: `docs/connectors.md`
 - Scale validation: `docs/scale.md`
 - Release validation: `docs/validation/2026-12-04-release-validation.md`
 - E2E validation: `docs/validation/e2e.md`
 - E2E benchmark: `docs/validation/e2e-benchmark.md`
+- Releasing: `docs/releasing.md`
+
+The Zensical site builds with `uv run zensical build` and previews with `uv run zensical serve`.
 
 ## Development
 

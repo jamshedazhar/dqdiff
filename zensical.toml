@@ -1,0 +1,25 @@
+[project]
+site_name = "dqdiff"
+site_url = "https://jamshedazhar.github.io/dqdiff/"
+site_description = "Cross-source schema and row-level data comparison for databases and lakehouses."
+site_author = "Jamshed"
+copyright = "Copyright 2026 Jamshed"
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+  { "Home" = "index.md" },
+  { "Architecture" = "architecture.md" },
+  { "Hash contract" = "hash-contract.md" },
+  { "CLI" = "cli.md" },
+  { "Connectors" = "connectors.md" },
+  { "Scale and memory" = "scale.md" },
+  { "E2E validation" = "validation/e2e.md" },
+  { "Release validation" = "validation/2026-12-04-release-validation.md" },
+  { "Releasing" = "releasing.md" },
+]
+not_in_nav = """
+validation/e2e-benchmark*.md
+"""
+
+[project.theme]
+features = ["navigation.instant", "navigation.sections", "content.code.copy"]

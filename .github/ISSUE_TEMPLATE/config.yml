@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/jamshedazhar/dqdiff#readme
+    about: Installation, mapping examples, and connector notes.
+  - name: Security report
+    url: https://github.com/jamshedazhar/dqdiff/security/advisories/new
+    about: Report a vulnerability privately.

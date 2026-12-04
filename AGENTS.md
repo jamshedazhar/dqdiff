@@ -38,6 +38,12 @@ uv build
 uvx twine check dist/*
 ```
 
+Docs checks:
+
+```bash
+uv run zensical build
+```
+
 Live tests use `@pytest.mark.live`, `real_db`, `real_aws`, `real_aliyun`, or `scale`. Do not weaken or skip a failing live test to make a local run pass. If credentials are unavailable, report the gate as unrun.
 
 ## Layout
@@ -93,7 +99,7 @@ The harness writes Markdown and a sibling JSON file. Treat both as generated art
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
 - Commit author and committer email is `5338503+jamshedazhar@users.noreply.github.com`.
 - Run the full checks before pushing.
-- Open a pull request for changes. Direct pushes to `main` are blocked.
+- Open a pull request for changes.
 - Do not force-push or rewrite shared history without explicit approval.
 - CI must pass on Windows, Linux 3.12/3.13, and the package job.
 
