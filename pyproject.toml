@@ -32,6 +32,7 @@ classifiers = [
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
   "Topic :: Database",
   "Topic :: Software Development :: Quality Assurance",
 ]
@@ -67,6 +68,7 @@ dev = [
   "pytest-cov>=7.1.0",
   "ruff>=0.17.6",
   "ty>=0.0.115",
+  "zensical>=0.1.4,<0.2",
 ]
 
 [tool.uv]
