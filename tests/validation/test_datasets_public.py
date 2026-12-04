@@ -68,3 +68,33 @@ def test_tlc_lowercases_columns_and_adds_trip_id(tmp_path):
         assert bad.num_rows == 3
     finally:
         dataset.close()
+
+
+def test_tlc_where_filter_excludes_all_bad_rows(tmp_path):
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    from e2e_lib.datasets import TlcDataset
+
+    path = tmp_path / "tlc.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "VendorID": [1, 2, 2, 1, 2, 2],
+                "PULocationID": [10, 20, 30, 40, 50, 60],
+                "Airport_fee": [0.0, 1.5, 2.5, 3.5, 4.5, 5.5],
+            }
+        ),
+        path,
+    )
+    dataset = TlcDataset(url="unused", cache_dir=tmp_path, light_rows=6, volume_rows=2, parquet_path=path)
+    try:
+        sources = dataset.table_sources(include_volume=False)
+        base = pa.Table.from_batches(list(sources["e2e_tlc_trips"].batches()))
+        bad = pa.Table.from_batches(list(sources["e2e_tlc_trips_bad"].batches()))
+        filter_value = pa.scalar(1, pa.int64())
+        assert base.filter(pc.equal(base["vendorid"], filter_value)).equals(
+            bad.filter(pc.equal(bad["vendorid"], filter_value))
+        )
+    finally:
+        dataset.close()

@@ -1,4 +1,5 @@
 import pyarrow as pa
+import pyarrow.compute as pc
 
 
 def test_edge_dataset_covers_scalar_types_and_variants():
@@ -37,5 +38,9 @@ def test_edge_dataset_covers_scalar_types_and_variants():
         renamed = pa.Table.from_batches(list(sources["e2e_edge_types_renamed"].batches()))
         assert "full_name" in renamed.column_names
         assert "name" not in renamed.column_names
+        filter_value = pa.scalar("2026-12-01", pa.string())
+        base_filtered = base.filter(pc.equal(base["part"], filter_value))
+        bad_filtered = bad.filter(pc.equal(bad["part"], filter_value))
+        assert base_filtered.equals(bad_filtered)
     finally:
         dataset.close()

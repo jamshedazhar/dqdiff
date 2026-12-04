@@ -158,25 +158,6 @@ def _with_trip_id(table: pa.Table, start: int) -> pa.Table:
     return table.add_column(0, "trip_id", ids)
 
 
-def _change_first_value(table: pa.Table, column_index: int) -> pa.Table:
-    column = table.column(column_index)
-    field = table.schema.field(column_index)
-    value = column[0].as_py()
-    if pa.types.is_integer(field.type):
-        replacement = (value or 0) + 1
-    elif pa.types.is_floating(field.type):
-        replacement = (value or 0.0) + 1.0
-    elif pa.types.is_string(field.type):
-        replacement = f"{value or ''}-changed"
-    elif pa.types.is_timestamp(field.type):
-        replacement = value.replace(microsecond=(value.microsecond + 1) % 1_000_000) if value else value
-    else:
-        replacement = value
-    values = column.to_pylist()
-    values[0] = replacement
-    return table.set_column(column_index, field.name, pa.array(values, type=field.type))
-
-
 class TlcDataset:
     name = "tlc"
 
@@ -259,11 +240,25 @@ class TlcDataset:
                 batches=lambda: iter(base.to_batches(max_chunksize=BATCH_SIZE)),
             )
         }
-        bad = _change_first_value(base, 1)
-        kept = bad.filter(pa.array([index != 1 for index in range(bad.num_rows)]))
-        added = base.slice(2, 1)
+        vendor_index = base.schema.get_field_index("vendorid") if "vendorid" in base.column_names else 1
+        candidates = [index for index, value in enumerate(base["vendorid"].to_pylist()) if value == 2][:3]
+        if len(candidates) < 3:
+            candidates = list(range(min(3, base.num_rows)))
+        changed_index, removed_index, added_index = candidates
+        fee_index = base.schema.get_field_index("airport_fee") if "airport_fee" in base.column_names else 2
+        fees = base["airport_fee"].to_pylist()
+        fees[changed_index] = (fees[changed_index] or 0.0) + 1.0
+        changed = base.set_column(fee_index, "airport_fee", pa.array(fees, type=base.schema.field(fee_index).type))
+        kept = changed.filter(pa.array([index != removed_index for index in range(changed.num_rows)]))
+        added = base.slice(added_index, 1)
         id_field = added.schema.field(0)
         added = added.set_column(0, id_field.name, pa.array([base.num_rows], type=id_field.type))
+        vendor_field = added.schema.field(vendor_index)
+        added = added.set_column(
+            vendor_index,
+            vendor_field.name,
+            pa.array([2], type=vendor_field.type),
+        )
         bad = pa.concat_tables([kept, added])
         sources["e2e_tlc_trips_bad"] = TableSource(
             name="e2e_tlc_trips_bad",
@@ -345,13 +340,20 @@ class EdgeDataset:
 
     def _sources(self) -> dict[str, TableSource]:
         base = self._base
-        notes_index = base.schema.get_field_index("notes")
-        notes = base["notes"].to_pylist()
-        notes[0] = notes[0] + "-changed"
-        changed = base.set_column(notes_index, "notes", pa.array(notes, pa.string()))
-        removed = changed.filter(pa.array([index != 1 for index in range(changed.num_rows)]))
+        part_index = base.schema.get_field_index("part")
         id_index = base.schema.get_field_index("id")
-        added = base.slice(2, 1).set_column(id_index, "id", pa.array([base.num_rows], pa.int64()))
+        notes_index = base.schema.get_field_index("notes")
+        candidates = [index for index, value in enumerate(base["part"].to_pylist()) if value == "2026-12-02"][:3]
+        if len(candidates) < 3:
+            raise ValueError("edge fixture needs at least three 2026-12-02 rows")
+        changed_index, removed_index, added_index = candidates
+        notes = base["notes"].to_pylist()
+        notes[changed_index] = notes[changed_index] + "-changed"
+        changed = base.set_column(notes_index, "notes", pa.array(notes, pa.string()))
+        removed = changed.filter(pa.array([index != removed_index for index in range(changed.num_rows)]))
+        added = base.slice(added_index, 1)
+        added = added.set_column(id_index, "id", pa.array([base.num_rows], pa.int64()))
+        added = added.set_column(part_index, "part", pa.array(["2026-12-02"], pa.string()))
         bad = pa.concat_tables([removed, added])
 
         amount_index = base.schema.get_field_index("amount")
