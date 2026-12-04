@@ -15,9 +15,10 @@ Local gates on the release commit:
 | Fast suite (Windows, Python 3.13, all extras) | **385 passed, 34 skipped, 2 deselected** |
 | Ruff, formatting, and `ty` | pass |
 | Package build | wheel and sdist built; `twine check` passed |
-| Cross-source E2E (recorded) | **119/119 passed in 507,799 ms**, within the 15-minute target |
+| Cross-source E2E (default) | **119/119 passed in 436,283 ms**, within the 15-minute target |
+| Cross-source E2E (volume) | **133/133 passed in 980,123 ms**; opt-in suite, above the 15-minute default target |
 
-The recorded E2E benchmark was produced from the working tree based on `16525ec` and records `git_dirty: true`. A clean rerun on `c1d7d75` was attempted but failed before seeding because the configured DLF Paimon catalog `test_jam` no longer exists. Clean E2E provenance on the release commit remains open until a valid catalog is supplied. The 133-case `--volume` suite was not rerun.
+The default benchmark was produced from clean commit `7022599` and the volume benchmark from clean commit `14b564c`; both record `git_dirty: false` and no residual resources. The default report is `e2e-benchmark.md`; the volume report is `e2e-benchmark-volume.md`.
 
 ## Earlier result
 
@@ -72,8 +73,7 @@ The table below records the earlier release validation run; it predates the E2E 
 
 ## Residual risks
 
-- Clean E2E provenance on `c1d7d75` is pending a valid DLF Paimon catalog; the recorded 119/119 benchmark is from the dirty working tree at `16525ec`.
-- The 133-case volume suite has not been rerun since the MSSQL fixes; the default 119-case profile is the current E2E evidence.
+- The opt-in 133-case volume suite takes about 16.3 minutes on this host, above the 15-minute target; the 119-case default completes in about 7.3 minutes.
 - Public DLF access is in public beta; configure `enable.openapi=true` and `oss_endpoint` as documented.
 - Paimon now uses `pypaimon-rust` only; pandas/numpy/fsspec are not installed by any dqdiff extra.
 - MSSQL positive TLS trust requires a certificate trusted by the host OS; the live test verifies rejection of the container's self-signed certificate and the explicit trust override.

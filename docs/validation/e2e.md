@@ -92,7 +92,7 @@ docs/validation/e2e-benchmark.md
 docs/validation/e2e-benchmark.json
 ```
 
-The Markdown report contains the header, preflight, seeding, scenario results, memory proof, coverage, cleanup, and totals, and links to the JSON file. The header records the git commit and whether the working tree was dirty. The JSON file contains the complete machine-readable data, including every run and seed record. The totals record the worker count, wall clock, target minutes, and whether the run met the target. Override the report path with `--benchmark PATH`; the JSON file uses the same stem with `.json`.
+The Markdown report contains the header, preflight, seeding, scenario results, memory proof, coverage, cleanup, and totals, and links to the JSON file. The header records the git commit and whether the working tree was dirty. The JSON file contains the complete machine-readable data, including every run and seed record. The totals record the worker count, wall clock, target minutes, and whether the run met the target. Override the report path with `--benchmark PATH`; the JSON file uses the same stem with `.json`. For a volume release run, use `--benchmark docs/validation/e2e-benchmark-volume.md` to keep it beside the default report.
 
 ## Console output
 
