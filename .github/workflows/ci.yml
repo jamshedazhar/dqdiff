@@ -2,10 +2,15 @@ name: ci
 
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -25,12 +30,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
       - run: uv sync --locked --all-extras --python ${{ matrix.python }}
       - run: uv run python -c "import duckdb; c = duckdb.connect(); c.execute('INSTALL duck_diff FROM community'); c.close()"
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run ty check
-      - run: uv run pytest -q
+      - run: uv run pytest -q --cov=dqdiff --cov-report=term-missing --cov-report=xml
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: coverage-${{ matrix.os }}-${{ matrix.python }}
+          path: coverage.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   package:
     name: package
@@ -39,5 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
       - run: uv build
       - run: uvx twine check dist/*
