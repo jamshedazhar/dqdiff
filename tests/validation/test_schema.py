@@ -5,19 +5,21 @@ import pytest
 def test_type_mapping_covers_every_supported_scalar():
     from e2e_lib.schema import column_specs
 
-    schema = pa.schema([
-        pa.field("i64", pa.int64()),
-        pa.field("i32", pa.int32()),
-        pa.field("i16", pa.int16()),
-        pa.field("i8", pa.int8()),
-        pa.field("flag", pa.bool_()),
-        pa.field("f64", pa.float64()),
-        pa.field("dec", pa.decimal128(38, 9)),
-        pa.field("s", pa.string()),
-        pa.field("b", pa.binary()),
-        pa.field("d", pa.date32()),
-        pa.field("ts", pa.timestamp("us")),
-    ])
+    schema = pa.schema(
+        [
+            pa.field("i64", pa.int64()),
+            pa.field("i32", pa.int32()),
+            pa.field("i16", pa.int16()),
+            pa.field("i8", pa.int8()),
+            pa.field("flag", pa.bool_()),
+            pa.field("f64", pa.float64()),
+            pa.field("dec", pa.decimal128(38, 9)),
+            pa.field("s", pa.string()),
+            pa.field("b", pa.binary()),
+            pa.field("d", pa.date32()),
+            pa.field("ts", pa.timestamp("us")),
+        ]
+    )
 
     specs = {spec.name: spec for spec in column_specs(schema)}
 

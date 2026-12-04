@@ -87,7 +87,15 @@ def render_markdown(benchmark: Benchmark) -> str:
             _table(
                 ["system", "table", "rows", "bytes", "duration_ms", "status", "error"],
                 [
-                    [seed.system, seed.table, seed.rows, seed.bytes_written, seed.duration_ms, seed.status, seed.error or ""]
+                    [
+                        seed.system,
+                        seed.table,
+                        seed.rows,
+                        seed.bytes_written,
+                        seed.duration_ms,
+                        seed.status,
+                        seed.error or "",
+                    ]
                     for seed in benchmark.seeds
                 ],
             ),
@@ -100,16 +108,47 @@ def render_markdown(benchmark: Benchmark) -> str:
             "",
             _table(
                 [
-                    "pair", "dataset", "case", "expected", "actual", "pass", "failure_kind",
-                    "rows_scanned", "chunks", "identical", "different", "left_only", "right_only",
-                    "duplicate_keys", "duration_ms", "peak_rss_bytes", "staged_bytes", "exit_code", "report",
+                    "pair",
+                    "dataset",
+                    "case",
+                    "expected",
+                    "actual",
+                    "pass",
+                    "failure_kind",
+                    "rows_scanned",
+                    "chunks",
+                    "identical",
+                    "different",
+                    "left_only",
+                    "right_only",
+                    "duplicate_keys",
+                    "duration_ms",
+                    "peak_rss_bytes",
+                    "staged_bytes",
+                    "exit_code",
+                    "report",
                 ],
                 [
                     [
-                        run.pair, run.dataset, run.case, run.expected, run.actual, run.passed,
-                        run.failure_kind or "", run.rows_scanned, run.chunks, run.identical, run.different,
-                        run.left_only, run.right_only, run.duplicate_keys, run.duration_ms,
-                        run.peak_rss_bytes, run.staged_bytes, run.exit_code, run.report_path,
+                        run.pair,
+                        run.dataset,
+                        run.case,
+                        run.expected,
+                        run.actual,
+                        run.passed,
+                        run.failure_kind or "",
+                        run.rows_scanned,
+                        run.chunks,
+                        run.identical,
+                        run.different,
+                        run.left_only,
+                        run.right_only,
+                        run.duplicate_keys,
+                        run.duration_ms,
+                        run.peak_rss_bytes,
+                        run.staged_bytes,
+                        run.exit_code,
+                        run.report_path,
                     ]
                     for run in benchmark.runs
                 ],
@@ -125,8 +164,13 @@ def render_markdown(benchmark: Benchmark) -> str:
                 ["pair", "case", "configured_limit", "observed_limit", "rss_guard_percent", "peak_rss_bytes", "pass"],
                 [
                     [
-                        run.pair, run.case, run.configured_memory_limit, run.observed_memory_limit,
-                        run.rss_guard_percent, run.peak_rss_bytes, run.passed,
+                        run.pair,
+                        run.case,
+                        run.configured_memory_limit,
+                        run.observed_memory_limit,
+                        run.rss_guard_percent,
+                        run.peak_rss_bytes,
+                        run.passed,
                     ]
                     for run in benchmark.runs
                 ],

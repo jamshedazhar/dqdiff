@@ -18,8 +18,20 @@ def test_edge_dataset_covers_scalar_types_and_variants():
         base = pa.Table.from_batches(list(sources["e2e_edge_types"].batches()))
         assert base.num_rows == 100
         assert set(base.column_names) >= {
-            "id", "part", "flag", "tiny", "small", "int_col", "big_col",
-            "amount", "ratio", "name", "notes", "payload", "event_date", "event_ts",
+            "id",
+            "part",
+            "flag",
+            "tiny",
+            "small",
+            "int_col",
+            "big_col",
+            "amount",
+            "ratio",
+            "name",
+            "notes",
+            "payload",
+            "event_date",
+            "event_ts",
         }
         assert pa.types.is_boolean(base.schema.field("flag").type)
         assert pa.types.is_int8(base.schema.field("tiny").type)

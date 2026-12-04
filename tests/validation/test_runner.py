@@ -59,7 +59,7 @@ def test_classify_rejects_wrong_mismatch_counts():
     from e2e_lib.runner import classify
 
     expected = ExpectedResult("mismatch", 1, different=1, left_only=1, right_only=1)
-    passed, failure_kind, error = classify(
+    passed, failure_kind, _error = classify(
         {"status": "mismatch", "tables": [{"status": "mismatch", "different": 2, "left_only": 1, "right_only": 1}]},
         1,
         expected,

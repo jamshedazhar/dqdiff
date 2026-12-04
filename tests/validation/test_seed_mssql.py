@@ -22,7 +22,6 @@ def test_container_args_and_connection_options():
 
 def test_mssql_staging_sql_has_all_text_columns():
     import pyarrow as pa
-
     from e2e_lib.schema import mssql_staging_create_table_sql
 
     schema = pa.schema([pa.field("id", pa.int64()), pa.field("name", pa.string())])

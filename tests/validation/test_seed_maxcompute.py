@@ -13,7 +13,6 @@ def test_maxcompute_record_preserves_typed_values():
 
 def test_maxcompute_seeder_writes_batches_and_drops_tables():
     import pyarrow as pa
-
     from e2e_lib.config import MaxComputeConfig
     from e2e_lib.datasets import TableSource
     from e2e_lib.seed_maxcompute import MaxComputeSeeder
@@ -69,10 +68,14 @@ def test_maxcompute_seeder_writes_batches_and_drops_tables():
         name="e2e_edge_types",
         schema=pa.schema([pa.field("id", pa.int64()), pa.field("amount", pa.decimal128(38, 9))]),
         rows=2,
-        batches=lambda: iter([pa.record_batch(
-            {"id": [1, 2], "amount": [None, None]},
-            schema=pa.schema([pa.field("id", pa.int64()), pa.field("amount", pa.decimal128(38, 9))]),
-        )]),
+        batches=lambda: iter(
+            [
+                pa.record_batch(
+                    {"id": [1, 2], "amount": [None, None]},
+                    schema=pa.schema([pa.field("id", pa.int64()), pa.field("amount", pa.decimal128(38, 9))]),
+                )
+            ]
+        ),
     )
     seeder = MaxComputeSeeder(
         MaxComputeConfig(project="p", endpoint="https://example"),

@@ -1,3 +1,4 @@
+import contextlib
 import datetime as dt
 import time
 from decimal import Decimal
@@ -85,14 +86,10 @@ class MaxComputeSeeder:
             if self._count(table) != 1:
                 raise ValueError("preflight count mismatch")
         except Exception as exc:
-            raise ConfigError(
-                "MaxCompute project must use V2.0 data types; preflight failed: " + str(exc)
-            ) from exc
+            raise ConfigError("MaxCompute project must use V2.0 data types; preflight failed: " + str(exc)) from exc
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 self.client.delete_table(table)
-            except Exception:
-                pass
 
     def prepare(self) -> None:
         return None
@@ -108,8 +105,7 @@ class MaxComputeSeeder:
             try:
                 for batch in source.batches():
                     records = [
-                        tuple(maxcompute_record(row[name]) for name in batch.schema.names)
-                        for row in batch.to_pylist()
+                        tuple(maxcompute_record(row[name]) for name in batch.schema.names) for row in batch.to_pylist()
                     ]
                     writer.write(records)
             finally:

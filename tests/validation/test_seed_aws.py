@@ -11,7 +11,6 @@ def test_aws_names_keep_hive_and_iceberg_separate():
 
 def test_hive_table_input_uses_parquet_and_expected_columns():
     import pyarrow as pa
-
     from e2e_lib.seed_aws import hive_table_input
 
     spec = hive_table_input("db", "t", pa.schema([pa.field("id", pa.int64())]), "s3://bucket/path/")
@@ -24,7 +23,6 @@ def test_hive_table_input_uses_parquet_and_expected_columns():
 
 def test_iceberg_create_sql_requires_location():
     import pyarrow as pa
-
     from e2e_lib.seed_aws import iceberg_create_table_sql
 
     sql = iceberg_create_table_sql('"db"."t"', pa.schema([pa.field("id", pa.int64())]), "s3://bucket/path/")

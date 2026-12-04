@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import shutil
@@ -146,10 +147,8 @@ def sample_peak_rss(pid: int, poll: Callable[[], int | None], interval: float = 
         except psutil.NoSuchProcess:
             break
         time.sleep(interval)
-    try:
+    with contextlib.suppress(psutil.NoSuchProcess):
         peak = max(peak, process.memory_info().rss)
-    except psutil.NoSuchProcess:
-        pass
     return peak
 
 

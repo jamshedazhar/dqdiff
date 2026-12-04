@@ -39,7 +39,14 @@ class RunCase:
 def cases_for(dataset: str, include_volume: bool) -> list[Case]:
     if dataset == "tpch":
         cases = [
-            Case("orders_clean", "tpch", "e2e_tpch_orders", "e2e_tpch_orders", ExpectedResult("clean", 0), key=("o_orderkey",)),
+            Case(
+                "orders_clean",
+                "tpch",
+                "e2e_tpch_orders",
+                "e2e_tpch_orders",
+                ExpectedResult("clean", 0),
+                key=("o_orderkey",),
+            ),
             Case(
                 "orders_mismatch",
                 "tpch",

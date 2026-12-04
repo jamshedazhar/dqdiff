@@ -1,3 +1,4 @@
+import contextlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -54,11 +55,15 @@ def make_bad_orders(table: pa.Table) -> pa.Table:
 
     comments = table["o_comment"].to_pylist()
     comments[changed_index] = "changed"
-    changed = table.set_column(comment_index, "o_comment", pa.array(comments, type=table.schema.field(comment_index).type))
+    changed = table.set_column(
+        comment_index, "o_comment", pa.array(comments, type=table.schema.field(comment_index).type)
+    )
     kept = changed.filter(pa.array([index != removed_index for index in range(changed.num_rows)]))
     added = table.slice(added_index, 1)
     added = added.set_column(key_index, "o_orderkey", pa.array([max_key + 1], type=added.schema.field(key_index).type))
-    added = added.set_column(comment_index, "o_comment", pa.array(["added"], type=added.schema.field(comment_index).type))
+    added = added.set_column(
+        comment_index, "o_comment", pa.array(["added"], type=added.schema.field(comment_index).type)
+    )
     return pa.concat_tables([kept, added])
 
 
@@ -110,10 +115,8 @@ class TpchDataset:
 
     def close(self) -> None:
         for connection in (self._light, self._volume):
-            try:
+            with contextlib.suppress(Exception):
                 connection.close()
-            except Exception:
-                pass
 
 
 class TpcdsDataset:
@@ -281,9 +284,26 @@ class TlcDataset:
 
 
 EDGE_COLUMNS = [
-    "id", "part", "flag", "tiny", "small", "int_col", "big_col", "amount", "ratio",
-    "name", "notes", "payload", "event_date", "event_ts", "nullable_int",
-    "nullable_decimal", "nullable_text", "code", "score", "count_col",
+    "id",
+    "part",
+    "flag",
+    "tiny",
+    "small",
+    "int_col",
+    "big_col",
+    "amount",
+    "ratio",
+    "name",
+    "notes",
+    "payload",
+    "event_date",
+    "event_ts",
+    "nullable_int",
+    "nullable_decimal",
+    "nullable_text",
+    "code",
+    "score",
+    "count_col",
 ]
 
 

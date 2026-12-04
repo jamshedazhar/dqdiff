@@ -4,7 +4,6 @@ import pytest
 
 def test_tpcds_uses_store_sales_schema_and_streams(tmp_path):
     import duckdb
-
     from e2e_lib.datasets import TpcdsDataset
 
     con = duckdb.connect()
@@ -34,7 +33,6 @@ def test_tpcds_generator_produces_28810_store_sales():
 
 def test_tlc_lowercases_columns_and_adds_trip_id(tmp_path):
     import pyarrow.parquet as pq
-
     from e2e_lib.datasets import TlcDataset
 
     path = tmp_path / "tlc.parquet"
@@ -73,7 +71,6 @@ def test_tlc_lowercases_columns_and_adds_trip_id(tmp_path):
 def test_tlc_where_filter_excludes_all_bad_rows(tmp_path):
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
-
     from e2e_lib.datasets import TlcDataset
 
     path = tmp_path / "tlc.parquet"

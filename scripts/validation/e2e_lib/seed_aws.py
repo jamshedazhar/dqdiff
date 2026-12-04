@@ -130,7 +130,8 @@ class AwsSeeder:
         try:
             connection.execute("LOAD iceberg").fetchall()
             connection.execute(
-                f"CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain, REGION {_literal(self.config.region)})"
+                "CREATE OR REPLACE SECRET s3 (TYPE S3, PROVIDER credential_chain, "
+                f"REGION {_literal(self.config.region)})"
             ).fetchall()
             account = self.config.account_id or ":"
             connection.execute(
@@ -193,6 +194,7 @@ class AwsSeeder:
     def cleanup(self) -> list[CleanupStat]:
         stats: list[CleanupStat] = []
         if self._iceberg_tables:
+
             def drop_iceberg() -> None:
                 connection = self._attach_iceberg()
                 try:

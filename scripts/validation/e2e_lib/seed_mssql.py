@@ -8,7 +8,6 @@ import tempfile
 import time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 import pyarrow as pa
 
@@ -97,10 +96,10 @@ def _insert_batches(table: str, schema: pa.Schema, rows: list[list[object]]) -> 
 
 
 def _staging_insert_sql(table: str, staging: str, schema: pa.Schema) -> str:
-    columns = ", ".join(
-        f"CAST(NULLIF([{spec.name}], N'{NULL_SENTINEL}') AS {spec.mssql_type})" for spec in column_specs(schema)
-    )
-    return f"INSERT INTO [{table}] ({', '.join(f'[{spec.name}]' for spec in column_specs(schema))}) SELECT {columns} FROM [{staging}];"
+    specs = column_specs(schema)
+    columns = ", ".join(f"CAST(NULLIF([{spec.name}], N'{NULL_SENTINEL}') AS {spec.mssql_type})" for spec in specs)
+    names = ", ".join(f"[{spec.name}]" for spec in specs)
+    return f"INSERT INTO [{table}] ({names}) SELECT {columns} FROM [{staging}];"
 
 
 class MssqlSeeder:
@@ -233,10 +232,7 @@ class MssqlSeeder:
         started = time.perf_counter()
         try:
             has_binary = any(pa.types.is_binary(field.type) for field in source.schema)
-            if has_binary:
-                bytes_written = self._seed_insert(table, source)
-            else:
-                bytes_written = self._seed_bulk(table, source)
+            bytes_written = self._seed_insert(table, source) if has_binary else self._seed_bulk(table, source)
             count = self._count(table)
             if count != source.rows:
                 raise ValueError(f"mssql row count {count} != expected {source.rows}")

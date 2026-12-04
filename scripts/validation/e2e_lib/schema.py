@@ -86,10 +86,7 @@ def duckdb_create_table_sql(table: str, schema: pa.Schema) -> str:
     columns = []
     for spec in column_specs(schema):
         hive_type = spec.hive_type.lower()
-        if hive_type.startswith("decimal"):
-            type_name = hive_type.upper()
-        else:
-            type_name = types[hive_type]
+        type_name = hive_type.upper() if hive_type.startswith("decimal") else types[hive_type]
         columns.append(f'"{spec.name}" {type_name}')
     return f'CREATE TABLE "{table}" ({", ".join(columns)})'
 
