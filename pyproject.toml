@@ -1,14 +1,28 @@
 [project]
 name = "dqdiff"
 version = "0.1.0"
-description = "Cross-source schema and data parity"
+description = "Schema and row-level data comparison across databases and lakehouses"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Jamshed" }]
 maintainers = [{ name = "Jamshed" }]
-keywords = ["duckdb", "data-quality", "diff", "glue", "paimon", "maxcompute"]
+keywords = [
+  "data-quality",
+  "data-validation",
+  "data-diff",
+  "schema-diff",
+  "duckdb",
+  "aws-glue",
+  "apache-iceberg",
+  "paimon",
+  "maxcompute",
+  "mssql",
+  "postgresql",
+  "mysql",
+  "oracle",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
@@ -19,6 +33,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Topic :: Database",
+  "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = [
   "duckdb>=2.0.1,<2.1",
