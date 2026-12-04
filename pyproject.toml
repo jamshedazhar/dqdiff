@@ -76,6 +76,7 @@ exclude-newer = "2026-12-01T00:00:00Z"
 
 [project.urls]
 Homepage = "https://pypi.org/project/dqdiff/"
+Documentation = "https://jamshedazhar.github.io/dqdiff/"
 
 [project.scripts]
 dqdiff = "dqdiff.cli:main"

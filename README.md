@@ -4,6 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/dqdiff)](https://pypi.org/project/dqdiff/)
 [![Python](https://img.shields.io/pypi/pyversions/dqdiff)](https://pypi.org/project/dqdiff/)
 [![License](https://img.shields.io/pypi/l/dqdiff)](https://github.com/jamshedazhar/dqdiff/blob/main/LICENSE)
+[![Docs](https://img.shields.io/badge/docs-live-2dd4bf)](https://jamshedazhar.github.io/dqdiff/)
 
 Schema and data parity across AWS Glue (Hive/Iceberg), Alibaba DLF Paimon, MaxCompute, SQL Server, Oracle, Postgres, and MySQL.
 
@@ -89,6 +90,7 @@ Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hiv
 
 ## Documentation
 
+- Documentation site: https://jamshedazhar.github.io/dqdiff/
 - Architecture: `docs/architecture.md`
 - Hash contract: `docs/hash-contract.md`
 - CLI: `docs/cli.md`
