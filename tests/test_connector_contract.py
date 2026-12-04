@@ -87,7 +87,7 @@ def test_missing_extension_error_names_the_fix():
             raise RuntimeError("not found")
 
     with pytest.raises(ConnectorNotInstalledError, match=r"INSTALL mssql"):
-        load_extension(Connection(), "mssql", "mssql")
+        load_extension(Connection(), "mssql")
 
 
 def test_registry_creates_registered_connector():

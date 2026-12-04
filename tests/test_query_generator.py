@@ -30,6 +30,22 @@ def test_fingerprint_sql_for_table():
     assert "status = 'ok'" in sql
 
 
+def test_fingerprint_sql_qualifies_attached_catalog():
+    source = SourceRef(connection="glue", database="sales", table="orders")
+
+    sql = QueryGenerator().fingerprint_sql(
+        source,
+        DuckDBDialect(),
+        columns(),
+        ["id"],
+        None,
+        "md5",
+        catalog="glue_cat",
+    )
+
+    assert 'FROM "glue_cat"."sales"."orders"' in sql
+
+
 def test_fingerprint_sql_wraps_query_source():
     source = SourceRef(connection="fake", query="SELECT * FROM raw.orders")
 

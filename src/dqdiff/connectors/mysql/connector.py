@@ -29,8 +29,12 @@ class MySQLConnector(DuckDBCatalogBase):
     def default_schema(self) -> str | None:
         return self.config.options.get("database")
 
+    @property
+    def catalog_prefix(self) -> str | None:
+        return None
+
     def _prepare(self, connection) -> None:
-        load_extension(connection, "mysql", "mysql")
+        load_extension(connection, "mysql")
 
     def connection_string(self) -> str:
         options = self.config.options

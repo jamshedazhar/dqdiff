@@ -24,8 +24,12 @@ class PostgresConnector(DuckDBCatalogBase):
     def default_schema(self) -> str | None:
         return self.config.options.get("schema", "public")
 
+    @property
+    def catalog_prefix(self) -> str | None:
+        return None
+
     def _prepare(self, connection) -> None:
-        load_extension(connection, "postgres", "postgres")
+        load_extension(connection, "postgres")
 
     def connection_string(self) -> str:
         options = self.config.options

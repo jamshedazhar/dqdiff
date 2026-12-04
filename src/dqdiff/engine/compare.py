@@ -208,7 +208,8 @@ class Drilldown:
                     strict=True,
                 ):
                     projection = ", ".join(
-                        f'"{column.physical}" AS "{column.name}"' for column in side_columns
+                        f'CAST("{column.physical}" AS {column.type_name}) AS "{column.name}"'
+                        for column in side_columns
                     )
                     connection.execute(
                         f'CREATE OR REPLACE VIEW "{name}" AS '

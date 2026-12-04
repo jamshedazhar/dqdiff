@@ -36,6 +36,7 @@ ALIASES = {
     "BOOL": "BOOLEAN",
     "BIT": "BOOLEAN",
     "BINARY": "BLOB",
+    "BYTES": "BLOB",
     "VARBINARY": "BLOB",
     "BYTEA": "BLOB",
     "IMAGE": "BLOB",

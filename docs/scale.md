@@ -44,6 +44,9 @@ On the development laptop (Windows, DuckDB 2.0.1, 4 threads, 1GB DuckDB limit):
 |---|---:|---:|---:|
 | `test_100k_rows_chunked_and_cleaned` | 100,000 | 4 | ~1s |
 | `test_10m_rows_chunked_with_segment_prepass` | 10,000,000 | 10 | ~23s |
+| `test_100m_rows_opt_in` | 100,000,000 | 20 | ~4m25s |
+
+A separate 3,000-table synthetic run completed clean in ~4m28s using a shared-connection fixture.
 
 These are synthetic local tables; network egress, cloud SQL latency, and connector SDK overhead are not included. Run the live connector tests before trusting a production mapping.
 

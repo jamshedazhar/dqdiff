@@ -29,6 +29,10 @@ class Partition:
 class Connector(ABC):
     dialect_name: ClassVar[str]
 
+    @property
+    def catalog_prefix(self) -> str | None:
+        return None
+
     @abstractmethod
     def connect(self) -> None: ...
 

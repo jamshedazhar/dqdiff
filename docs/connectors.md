@@ -6,32 +6,29 @@ Each connector is an optional subpackage under `src/dqdiff/connectors/<name>/`, 
 
 | Connector | Extra | Dialect | Access path | Live-test variable |
 |---|---|---|---|---|
-| `glue_hive` | `glue` | `duckdb` | DuckDB `glue` catalog | `DQDIFF_GLUE_LIVE` |
-| `glue_iceberg` | `iceberg` | `duckdb` | DuckDB `iceberg` with `ENDPOINT_TYPE 'glue'` | `DQDIFF_GLUE_LIVE` |
+| `glue_hive` | DuckDB `INSTALL glue;` | `duckdb` | DuckDB `glue` catalog | `DQDIFF_REAL_AWS` |
+| `glue_iceberg` | DuckDB `INSTALL iceberg;` | `duckdb` | DuckDB `iceberg` with `ENDPOINT_TYPE 'glue'` | `DQDIFF_REAL_AWS` |
 | `maxcompute` | `maxcompute` | `maxcompute` | PyODPS SQL + Arrow tunnel | `DQDIFF_MAXCOMPUTE_LIVE` |
-| `paimon` | `paimon` | `paimon` | PyPaimon DataFusion or DLF `SubmitQuery` | `DQDIFF_PAIMON_LIVE` |
-| `mssql` | `mssql` | `tsql` | DuckDB community `mssql` + `mssql_scan` | `DQDIFF_MSSQL_LIVE` |
+| `paimon` | `paimon` | `paimon` | PyPaimon DataFusion or DLF `SubmitQuery` | `DQDIFF_REAL_ALIYUN` |
+| `mssql` | DuckDB `INSTALL mssql;` | `tsql` | DuckDB community `mssql` + `mssql_scan` | `DQDIFF_MSSQL_LIVE` |
 | `oracle` | `oracle` | `oracle` | `python-oracledb` | `DQDIFF_ORACLE_LIVE` |
-| `postgres` | `postgres` | `postgres` | DuckDB `postgres_query` | `DQDIFF_POSTGRES_LIVE` |
-| `mysql` | `mysql` | `mysql` | DuckDB `mysql_query` | `DQDIFF_MYSQL_LIVE` |
+| `postgres` | DuckDB `INSTALL postgres;` | `postgres` | DuckDB `postgres_query` | `DQDIFF_POSTGRES_LIVE` |
+| `mysql` | DuckDB `INSTALL mysql;` | `mysql` | DuckDB `mysql_query` | `DQDIFF_MYSQL_LIVE` |
 
 `dlf_paimon` is accepted as an alias for `paimon`. DuckDB extensions are auto-installed on first `LOAD` unless disabled by the local DuckDB configuration.
 
 ## Install
 
 ```bash
-pip install "dqdiff[glue]"
-pip install "dqdiff[iceberg]"
 pip install "dqdiff[maxcompute]"
 pip install "dqdiff[paimon]"
-pip install "dqdiff[mssql]"
 pip install "dqdiff[oracle]"
-pip install "dqdiff[postgres]"
-pip install "dqdiff[mysql]"
 pip install "dqdiff[all]"
 ```
 
-`dqdiff connectors list` prints every connector, its dialect, whether the extension or Python module is present, and the matching install hint.
+DuckDB extensions are installed by DuckDB on first `LOAD`. In environments where auto-install is disabled, run `INSTALL glue;`, `INSTALL iceberg;`, `INSTALL mssql;`, `INSTALL postgres;`, or `INSTALL mysql;`. `dqdiff connectors list` prints every connector, its dialect, whether the extension or Python module is present, and the matching `INSTALL` or `pip install` hint.
+
+For public DLF Paimon access, set `endpoint: https://dlfnext.<region>.aliyuncs.com` and `oss_endpoint: oss-<region>.aliyuncs.com`. The public endpoint requires `enable.openapi=true` on the DLF catalog.
 
 ## Paimon engines
 
@@ -61,4 +58,21 @@ pip install "dqdiff[all]"
 
 ## Live tests
 
-Live tests are skipped unless their variable is set. They issue a single `SELECT 1`-style read and require credentials from the environment; no test writes to a source.
+Live tests are skipped unless their variable is set. They require credentials from the environment; no test writes to a production source.
+
+```bash
+# AWS Glue Hive + Iceberg (creates and drops a Glue database/table and S3 prefix)
+DQDIFF_REAL_AWS=1 \
+DQDIFF_GLUE_BUCKET=dqdiff-validation-bucket \
+DQDIFF_GLUE_ACCOUNT_ID=123456789012 \
+DQDIFF_GLUE_REGION=ap-southeast-1 \
+uv run pytest tests/integration/test_real_glue.py -q -m real_aws
+
+# DLF Paimon (creates and drops a database/table in the configured catalog)
+DQDIFF_REAL_ALIYUN=1 \
+DQDIFF_PAIMON_CATALOG=test_jam \
+DQDIFF_PAIMON_REGION=ap-southeast-1 \
+DQDIFF_PAIMON_ENDPOINT=https://dlfnext.ap-southeast-1.aliyuncs.com \
+DQDIFF_PAIMON_OSS_ENDPOINT=oss-ap-southeast-1.aliyuncs.com \
+uv run pytest tests/integration/test_real_paimon.py -q -m real_aliyun
+```

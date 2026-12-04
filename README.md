@@ -12,15 +12,17 @@ uv sync
 pip install "dqdiff[all]"
 ```
 
-The core package has no cloud SDK dependency. Install only the extras you need; `dqdiff connectors list` shows what is missing:
+The core package has no cloud SDK dependency. Install SDK extras only for connectors that need one:
 
 ```bash
-pip install "dqdiff[glue]"        # Glue Hive
-pip install "dqdiff[iceberg]"     # Glue Iceberg
 pip install "dqdiff[maxcompute]"  # PyODPS
 pip install "dqdiff[paimon]"      # PyPaimon + DLF Next SDK
 pip install "dqdiff[oracle]"      # python-oracledb
 ```
+
+Glue Hive/Iceberg, SQL Server, PostgreSQL, and MySQL use DuckDB extensions. DuckDB installs them on first `LOAD`; if extension auto-install is disabled, run the matching `INSTALL <extension>;` command. `dqdiff connectors list` reports the correct action.
+
+`dqdiff` runs on Windows, Linux, and macOS with Python 3.12+.
 
 ## Quickstart
 
@@ -40,6 +42,8 @@ tables:
     key: order_id
     chunk_by: dt
 ```
+
+For public DLF access use `endpoint: https://dlfnext.<region>.aliyuncs.com` and add `oss_endpoint: oss-<region>.aliyuncs.com`. VPC access uses `<region>-vpc.dlf.aliyuncs.com` and does not need `oss_endpoint`.
 
 ```bash
 dqdiff dry-run --mapping mapping.yaml
@@ -71,6 +75,10 @@ LOAD duck_diff;
 - Glue Hive/Iceberg fingerprints are computed by DuckDB while scanning S3. For very large tables, use `where` and `chunk_by` to bound egress.
 - Keyless mode reports missing/extra row hashes and counts; it cannot attribute changes to columns or print keys.
 - Complex types (arrays, maps, structs) are rejected in v1. Oracle empty strings are NULL; SQL Server `ROW_VERSION` is treated as `BIGINT`.
+
+## Validation
+
+Live tests cover MySQL, PostgreSQL, SQL Server, Oracle, MaxCompute, AWS Glue Hive/Iceberg, and DLF Paimon. The 100M-row and 3,000-table scale checks pass locally. See `docs/validation/2026-12-04-release-validation.md` for the latest evidence and residual risks.
 
 ## Documentation
 

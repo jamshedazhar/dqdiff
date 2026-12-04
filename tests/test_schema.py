@@ -3,11 +3,15 @@ import pytest
 from dqdiff.connectors.base import ColumnInfo
 from dqdiff.errors import UnsupportedTypeError
 from dqdiff.schema.diff import compare_schemas
-from dqdiff.schema.normalize import normalize_columns
+from dqdiff.schema.normalize import normalize_columns, normalize_type
 
 
 def columns(*items):
     return [ColumnInfo(name, type_name) for name, type_name in items]
+
+
+def test_paimon_bytes_map_to_blob():
+    assert normalize_type("BYTES") == "BLOB"
 
 
 def test_matching_columns_are_identical():

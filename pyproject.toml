@@ -5,12 +5,18 @@ description = "Laptop-scale cross-source schema and data parity"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
+authors = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
+maintainers = [{ name = "Jamshed", email = "jazhar193@gmail.com" }]
 keywords = ["duckdb", "data-quality", "diff", "glue", "paimon", "maxcompute"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
   "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Database",
 ]
 dependencies = [
@@ -42,10 +48,14 @@ all = [
 
 [dependency-groups]
 dev = [
+  "boto3>=1.35",
   "pytest>=8",
   "pytest-cov",
   "ruff>=0.17",
 ]
+
+[project.urls]
+Homepage = "https://pypi.org/project/dqdiff/"
 
 [project.scripts]
 dqdiff = "dqdiff.cli:main"
@@ -82,6 +92,7 @@ markers = [
   "live: requires real cloud credentials and a live source",
   "real_db: requires disposable Podman databases",
   "real_aliyun: requires real Aliyun DLF/MaxCompute credentials",
+  "real_aws: requires real AWS Glue/S3 resources",
   "scale: long-running 10M/100M-row validation",
 ]
 

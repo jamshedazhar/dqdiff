@@ -40,3 +40,24 @@ def test_real_default_options_summarize_a_mismatch(tmp_path: Path):
         session.close()
 
     assert summary == DiffSummary(identical=1, different=1, left_only=0, right_only=0)
+
+
+def test_summarize_can_upcast_when_allowed(tmp_path: Path):
+    session = DuckDBSession(RuntimeConfig(temp_dir=tmp_path / "temp"))
+    try:
+        connection = session.connection
+        connection.execute("SET TimeZone='UTC'")
+        connection.execute("CREATE TABLE left_t(id INTEGER, ts TIMESTAMP)")
+        connection.execute("CREATE TABLE right_t(id INTEGER, ts TIMESTAMPTZ)")
+        connection.execute("INSERT INTO left_t VALUES (1, TIMESTAMP '2026-01-01 00:00:00')")
+        connection.execute("INSERT INTO right_t VALUES (1, TIMESTAMPTZ '2026-01-01 00:00:00+00')")
+        summary = DuckDiffEngine(session).summarize(
+            "FROM left_t",
+            "FROM right_t",
+            ["id"],
+            CompareOptions(require_matching_columns=False, upcast_types=True),
+        )
+    finally:
+        session.close()
+
+    assert summary == DiffSummary(identical=1, different=0, left_only=0, right_only=0)

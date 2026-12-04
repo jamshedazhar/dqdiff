@@ -7,12 +7,13 @@ from dqdiff.connectors.shared import load_extension
 
 class GlueIcebergConnector(DuckDBCatalogBase):
     default_alias = "glue_iceberg"
+    schema_from_arrow = True
 
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
-        load_extension(connection, "iceberg", "iceberg")
+        load_extension(connection, "iceberg")
         region = self.config.options.get("region")
         suffix = f", REGION '{region}'" if region else ""
         connection.execute(

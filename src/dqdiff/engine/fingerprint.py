@@ -78,9 +78,23 @@ class FingerprintEngine:
         keyed = key is not None
         destination_dialect = destination_dialect or dialect
         destination_columns = destination_columns or columns
-        left_sql = self.generator.fingerprint_sql(source, dialect, columns, key, chunk, algorithm)
+        left_sql = self.generator.fingerprint_sql(
+            source,
+            dialect,
+            columns,
+            key,
+            chunk,
+            algorithm,
+            catalog=source_connector.catalog_prefix,
+        )
         right_sql = self.generator.fingerprint_sql(
-            destination, destination_dialect, destination_columns, key, chunk, algorithm
+            destination,
+            destination_dialect,
+            destination_columns,
+            key,
+            chunk,
+            algorithm,
+            catalog=destination_connector.catalog_prefix,
         )
 
         if self.guard:

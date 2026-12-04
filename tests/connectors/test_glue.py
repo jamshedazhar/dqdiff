@@ -60,12 +60,12 @@ def test_glue_iceberg_attach_and_dialect():
 
 
 @pytest.mark.live
-@pytest.mark.skipif(not os.environ.get("DQDIFF_GLUE_LIVE"), reason="requires AWS credentials")
+@pytest.mark.skipif(not os.environ.get("DQDIFF_REAL_AWS"), reason="requires AWS credentials")
 def test_live_glue_hive_attach():
     connector = GlueHiveConnector(
         ConnectionConfig(
             type="glue_hive",
-            options={"region": os.environ.get("AWS_REGION", "us-east-1")},
+            options={"region": os.environ.get("DQDIFF_GLUE_REGION", "ap-southeast-1")},
         ),
         {},
     )
@@ -74,13 +74,13 @@ def test_live_glue_hive_attach():
 
 
 @pytest.mark.live
-@pytest.mark.skipif(not os.environ.get("DQDIFF_GLUE_LIVE"), reason="requires AWS credentials")
+@pytest.mark.skipif(not os.environ.get("DQDIFF_REAL_AWS"), reason="requires AWS credentials")
 def test_live_glue_iceberg_attach():
     connector = GlueIcebergConnector(
         ConnectionConfig(
             type="glue_iceberg",
             options={
-                "region": os.environ.get("AWS_REGION", "us-east-1"),
+                "region": os.environ.get("DQDIFF_GLUE_REGION", "ap-southeast-1"),
                 "account_id": os.environ.get("DQDIFF_GLUE_ACCOUNT_ID", ""),
             },
         ),

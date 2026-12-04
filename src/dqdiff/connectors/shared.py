@@ -6,13 +6,13 @@ import pyarrow as pa
 from dqdiff.errors import ConnectorNotInstalledError
 
 
-def load_extension(connection: object, name: str, extra: str) -> None:
+def load_extension(connection: object, name: str) -> None:
     try:
         connection.execute(f"LOAD {name}")  # type: ignore[attr-defined]
     except Exception as exc:
         raise ConnectorNotInstalledError(
             f'DuckDB extension "{name}" is not available. '
-            f'Run "INSTALL {name};" or pip install "dqdiff[{extra}]".'
+            f'Run "INSTALL {name};" in DuckDB, then retry.'
         ) from exc
 
 

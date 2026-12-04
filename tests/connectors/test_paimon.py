@@ -24,6 +24,14 @@ def fake_pypaimon(monkeypatch):
             created["options"] = options
             return object()
 
+    class RustReader:
+        def __init__(self, table):
+            self.schema = table.schema
+            self._table = table
+
+        def __iter__(self):
+            return iter(self._table.to_batches())
+
     class SQLContext:
         def register_catalog(self, name, options):
             created["registered"] = (name, options)
@@ -33,7 +41,14 @@ def fake_pypaimon(monkeypatch):
 
         def sql(self, sql):
             created.setdefault("sql", []).append(sql)
+            if "LIMIT 0" in sql:
+                return []
             return pa.table({"id": pa.array([], type=pa.int64())})
+
+        def sql_stream(self, sql):
+            created.setdefault("sql", []).append(sql)
+            created.setdefault("streams", []).append(sql)
+            return RustReader(pa.table({"id": pa.array([], type=pa.int64())}))
 
     module = types.ModuleType("pypaimon")
     module.CatalogFactory = CatalogFactory
@@ -83,6 +98,25 @@ def test_datafusion_execute_arrow(fake_pypaimon):
     connector.connect()
 
     assert connector.execute_arrow("SELECT 1").read_all().num_rows == 0
+
+
+def test_datafusion_get_columns_keeps_empty_schema(fake_pypaimon):
+    connector = PaimonConnector(config(), {})
+    connector.connect()
+
+    columns = connector.get_columns(SourceRef(connection="paimon", table="orders"))
+
+    assert [column.name for column in columns] == ["id"]
+
+
+def test_dlf_public_oss_endpoint_is_forwarded(fake_pypaimon):
+    connector = PaimonConnector(
+        config(oss_endpoint="oss-ap-southeast-1.aliyuncs.com"),
+        {},
+    )
+    connector.connect()
+
+    assert fake_pypaimon["options"]["dlf.oss-endpoint"] == "oss-ap-southeast-1.aliyuncs.com"
 
 
 def test_scan_by_keys_filters_in_sql(fake_pypaimon):
@@ -165,7 +199,7 @@ def test_missing_pypaimon_reports_extra(monkeypatch):
 
 
 @pytest.mark.live
-@pytest.mark.skipif(not os.environ.get("DQDIFF_PAIMON_LIVE"), reason="requires DLF credentials")
+@pytest.mark.skipif(not os.environ.get("DQDIFF_REAL_ALIYUN"), reason="requires DLF credentials")
 def test_live_paimon_read():
     connector = PaimonConnector(
         config(endpoint=os.environ["DQDIFF_PAIMON_ENDPOINT"]),

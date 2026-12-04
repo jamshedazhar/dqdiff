@@ -14,12 +14,14 @@ def sql_literal(value: str) -> str:
 
 
 class QueryGenerator:
-    def relation_sql(self, ref: SourceRef, dialect: Dialect) -> str:
+    def relation_sql(self, ref: SourceRef, dialect: Dialect, catalog: str | None = None) -> str:
         if ref.query is not None:
             return f"({ref.query}) {dialect.query_alias()}"
         if ref.table is None:
             raise MappingValidationError("table or query is required")
-        parts = [ref.database, ref.table] if ref.database else [ref.table]
+        parts = (
+            ([catalog] if catalog else []) + ([ref.database] if ref.database else []) + [ref.table]
+        )
         return ".".join(dialect.quote(dialect.table_identifier(part)) for part in parts)
 
     def predicate_sql(
@@ -78,6 +80,7 @@ class QueryGenerator:
         key: Sequence[str] | None,
         chunk: Chunk | None,
         algorithm: str,
+        catalog: str | None = None,
     ) -> str:
         by_name = {column.name: column for column in columns}
         key_columns = []
@@ -102,7 +105,7 @@ class QueryGenerator:
         else:
             select = f"{hash_sql} AS {hash_alias}"
 
-        sql = f"SELECT {select} FROM {self.relation_sql(ref, dialect)}"
+        sql = f"SELECT {select} FROM {self.relation_sql(ref, dialect, catalog)}"
         where = self.where_sql(ref, chunk, dialect, columns)
         return f"{sql} WHERE {where}" if where else sql
 
@@ -171,8 +174,9 @@ class QueryGenerator:
         columns: Sequence[ColumnInfo],
         dialect: Dialect,
         chunk: Chunk | None = None,
+        catalog: str | None = None,
     ) -> str:
         projection = ", ".join(dialect.quote(column.physical) for column in columns)
-        sql = f"SELECT {projection} FROM {self.relation_sql(ref, dialect)}"
+        sql = f"SELECT {projection} FROM {self.relation_sql(ref, dialect, catalog)}"
         where = self.where_sql(ref, chunk, dialect, columns)
         return f"{sql} WHERE {where}" if where else sql

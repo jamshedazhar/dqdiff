@@ -18,6 +18,12 @@ def literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def stream_reader(result: object) -> pa.RecordBatchReader:
+    if hasattr(result, "read_all"):
+        return result
+    return pa.RecordBatchReader.from_batches(result.schema, result)
+
+
 def arrow_table(result: object) -> pa.Table:
     if isinstance(result, pa.Table):
         return result
@@ -62,6 +68,8 @@ class PaimonConnector(Connector):
             options["dlf.access-key-secret"] = self.secrets["access_key_secret"]
         if self.config.options.get("token"):
             options["token"] = str(self.config.options["token"])
+        if self.config.options.get("oss_endpoint"):
+            options["dlf.oss-endpoint"] = str(self.config.options["oss_endpoint"])
         return options
 
     def connect(self) -> None:
@@ -151,6 +159,9 @@ class PaimonConnector(Connector):
             return self._executor.execute(sql).to_reader()
         if self._context is None:
             raise RuntimeError("connector is not connected")
+        stream = getattr(self._context, "sql_stream", None)
+        if stream is not None:
+            return stream_reader(stream(sql))
         return arrow_table(self._context.sql(sql)).to_reader()
 
     def scan_by_keys(

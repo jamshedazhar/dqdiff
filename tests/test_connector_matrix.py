@@ -52,6 +52,31 @@ def test_catalog_covers_every_connector():
     }
 
 
+@pytest.mark.parametrize(
+    ("connector_class", "name"),
+    [
+        (MySQLConnector, "mysql"),
+        (MSSQLConnector, "mssql"),
+        (PostgresConnector, "postgres"),
+    ],
+)
+def test_remote_catalog_aliases_are_not_sql_prefixes(connector_class, name):
+    connector = connector_class(ConnectionConfig(type=name, options={"alias": "remote_alias"}), {})
+
+    assert connector.catalog_prefix is None
+
+
+def test_extension_only_connectors_hint_duckdb_install():
+    rows = connector_rows(set(), lambda name: False)
+    status = {name: (state, hint) for name, _, state, hint in rows}
+
+    assert status["postgres"] == ("not installed", "INSTALL postgres;")
+    assert status["mysql"] == ("not installed", "INSTALL mysql;")
+    assert status["mssql"] == ("not installed", "INSTALL mssql;")
+    assert status["glue_hive"] == ("not installed", "INSTALL glue;")
+    assert status["glue_iceberg"] == ("not installed", "INSTALL iceberg;")
+
+
 def test_catalog_reports_missing_extras():
     rows = connector_rows({"postgres"}, lambda name: name == "oracledb")
     status = {name: (state, hint) for name, _, state, hint in rows}

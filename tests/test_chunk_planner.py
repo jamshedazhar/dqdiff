@@ -5,6 +5,7 @@ from dqdiff.config.models import SourceRef
 from dqdiff.connectors.base import ColumnInfo, Partition
 from dqdiff.connectors.fake import FakeConnector
 from dqdiff.connectors.maxcompute.dialect import MaxComputeDialect
+from dqdiff.dialects.duckdb import DuckDBDialect
 from dqdiff.errors import ChunkPlanningError
 from dqdiff.planner.chunks import min_max, plan_chunks, relation_sql
 
@@ -109,6 +110,29 @@ def test_planner_uses_connector_dialect_and_schema():
     )
     assert "`sales`.`orders`" in recorder.queries[0]
     assert "min(`id`)" in recorder.queries[0]
+
+
+def test_planner_qualifies_attached_catalog():
+    class CatalogRecorder(FakeConnector):
+        catalog_prefix = "glue_cat"
+
+        def __init__(self):
+            super().__init__({"orders": pa.table({"id": [1]})})
+            self.queries = []
+
+        def execute_arrow(self, sql):
+            self.queries.append(sql)
+            return pa.table({"lo": [1], "hi": [10]}).to_reader()
+
+    recorder = CatalogRecorder()
+    ref = SourceRef(connection="glue", database="sales", table="orders")
+
+    assert relation_sql(ref, DuckDBDialect(), catalog="glue_cat") == '"glue_cat"."sales"."orders"'
+    assert min_max([(recorder, ref, [ColumnInfo("id", "BIGINT")], DuckDBDialect())], "id") == (
+        "1",
+        "10",
+    )
+    assert 'FROM "glue_cat"."sales"."orders"' in recorder.queries[0]
 
 
 class NoEstimateFake(FakeConnector):

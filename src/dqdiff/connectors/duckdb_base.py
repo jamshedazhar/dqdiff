@@ -16,6 +16,7 @@ def quote(identifier: str) -> str:
 class DuckDBCatalogBase(Connector):
     dialect_name = "duckdb"
     default_alias: str | None = None
+    schema_from_arrow = False
 
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         self.config = connection
@@ -36,6 +37,10 @@ class DuckDBCatalogBase(Connector):
     def default_schema(self) -> str | None:
         return self.config.options.get("schema")
 
+    @property
+    def catalog_prefix(self) -> str | None:
+        return self.catalog_alias
+
     def connect(self) -> None:
         self._connection = duckdb.connect()
         try:
@@ -44,8 +49,6 @@ class DuckDBCatalogBase(Connector):
             attach = self.attach_sql()
             if attach:
                 self.connection.execute(attach)
-                if self.catalog_alias:
-                    self.connection.execute(f'USE "{self.catalog_alias}"')
         except Exception:
             self._connection.close()
             self._connection = None
@@ -62,9 +65,30 @@ class DuckDBCatalogBase(Connector):
             self._connection.close()
             self._connection = None
 
+    def _relation(self, ref: SourceRef) -> str:
+        if ref.query is not None:
+            return f"({ref.query})"
+        if ref.table is None:
+            raise ValueError("table or query reference is required")
+        parts = (
+            ([self.catalog_prefix] if self.catalog_prefix else [])
+            + (
+                [ref.database or self.default_schema]
+                if (ref.database or self.default_schema)
+                else []
+            )
+            + [ref.table]
+        )
+        return ".".join(quote(part) for part in parts)
+
     def get_columns(self, ref: SourceRef) -> list[ColumnInfo]:
         if ref.query is not None:
             return columns_from_query(self, ref)
+        if self.schema_from_arrow:
+            table = self.execute_arrow(f"SELECT * FROM {self._relation(ref)} LIMIT 0").read_all()
+            return [
+                ColumnInfo(field.name, str(field.type), field.nullable) for field in table.schema
+            ]
         if ref.table is None:
             raise ValueError("table reference is required")
         query = """
@@ -106,13 +130,7 @@ class DuckDBCatalogBase(Connector):
         if ref.table is None and ref.query is None:
             raise ValueError("table or query reference is required")
         self.connection.register("keys", keys)
-        relation = (
-            f"({ref.query})"
-            if ref.query is not None
-            else ".".join(
-                quote(part) for part in ([ref.database] if ref.database else []) + [ref.table]
-            )
-        )
+        relation = self._relation(ref)
         projection = ", ".join(f"data.{quote(column)}" for column in columns) or "data.*"
         join = " AND ".join(
             f"data.{quote(column)} IS NOT DISTINCT FROM keys.{quote(column)}"

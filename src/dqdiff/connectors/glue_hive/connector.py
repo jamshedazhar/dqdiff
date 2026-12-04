@@ -7,12 +7,13 @@ from dqdiff.connectors.shared import load_extension
 
 class GlueHiveConnector(DuckDBCatalogBase):
     default_alias = "glue"
+    schema_from_arrow = True
 
     def __init__(self, connection: ConnectionConfig, secrets: dict[str, str]) -> None:
         super().__init__(connection, secrets)
 
     def _prepare(self, connection: duckdb.DuckDBPyConnection) -> None:
-        load_extension(connection, "glue", "glue")
+        load_extension(connection, "glue")
         self._create_secret(connection)
 
     def _create_secret(self, connection: duckdb.DuckDBPyConnection) -> None:

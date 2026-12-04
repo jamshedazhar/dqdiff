@@ -21,7 +21,7 @@ connections:
     options: {server: sql.example.com, database: sales, alias: sqlserver}
   oracle:
     type: oracle
-    options: {dsn: db.example.com:1521/SALES, schema: SALES}
+    options: {dsn: "tcps://db.example.com:1521/SALES", schema: SALES}
   postgres:
     type: postgres
     options: {host: pg.example.com, database: sales, schema: public, alias: postgres}

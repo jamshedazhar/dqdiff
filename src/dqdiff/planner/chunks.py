@@ -48,23 +48,28 @@ def quote(identifier: str) -> str:
     return '"' + identifier.replace('"', '""') + '"'
 
 
-def relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
+def relation_sql(
+    ref: SourceRef,
+    dialect: Dialect | None = None,
+    catalog: str | None = None,
+) -> str:
     if ref.query is not None:
         alias = dialect.query_alias() if dialect else "AS __dqdiff_relation"
         return f"({ref.query}) {alias}"
     if ref.table is None:
         raise ChunkPlanningError("table or query is required")
     quote_fn = dialect.quote if dialect else quote
-    names = (
-        [dialect.table_identifier(part) for part in (ref.database, ref.table)]
-        if dialect and ref.database
-        else [dialect.table_identifier(ref.table) if dialect else ref.table]
-    )
+    parts = ([catalog] if catalog else []) + ([ref.database] if ref.database else []) + [ref.table]
+    names = [dialect.table_identifier(part) for part in parts] if dialect else parts
     return ".".join(quote_fn(part) for part in names)
 
 
-def filtered_relation_sql(ref: SourceRef, dialect: Dialect | None = None) -> str:
-    relation = relation_sql(ref, dialect)
+def filtered_relation_sql(
+    ref: SourceRef,
+    dialect: Dialect | None = None,
+    catalog: str | None = None,
+) -> str:
+    relation = relation_sql(ref, dialect, catalog)
     return f"{relation} WHERE ({ref.where})" if ref.where else relation
 
 
@@ -80,7 +85,7 @@ def min_max(refs: list[Ref], column: str) -> tuple[str, str] | None:
         sql = (
             f"SELECT min({quote_fn(physical)}) AS {quote_fn('lo')}, "
             f"max({quote_fn(physical)}) AS {quote_fn('hi')} "
-            f"FROM {filtered_relation_sql(ref, dialect)}"
+            f"FROM {filtered_relation_sql(ref, dialect, connector.catalog_prefix)}"
         )
         row = fetch(connector, sql)[0]
         if row["lo"] is not None and row["hi"] is not None:
@@ -97,7 +102,7 @@ def distinct_values(refs: list[Ref], column: str) -> list[str]:
         quote_fn = dialect.quote if dialect else quote
         base = (
             f"SELECT DISTINCT {quote_fn(physical)} AS {quote_fn('value')} "
-            f"FROM {filtered_relation_sql(ref, dialect)} "
+            f"FROM {filtered_relation_sql(ref, dialect, connector.catalog_prefix)} "
             f"WHERE {quote_fn(physical)} IS NOT NULL ORDER BY {quote_fn('value')}"
         )
         sql = (
@@ -220,7 +225,7 @@ def bounded_count(
     dialect: Dialect | None,
     limit: int,
 ) -> int:
-    relation = filtered_relation_sql(ref, dialect)
+    relation = filtered_relation_sql(ref, dialect, connector.catalog_prefix)
     base = f"SELECT 1 FROM {relation}"
     limited = (
         dialect.limit_sql(base, limit)
