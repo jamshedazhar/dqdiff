@@ -94,7 +94,11 @@ The harness writes Markdown and a sibling JSON file. Treat both as generated art
 - Commit author and committer email is `5338503+jamshedazhar@users.noreply.github.com`.
 - Run the full checks before pushing.
 - Do not force-push or rewrite shared history without explicit approval.
-- CI must pass on Windows, Linux 3.12/3.13, macOS, and the package job.
+- CI must pass on Windows, Linux 3.12/3.13, and the package job.
+
+## Release
+
+Keep the version in `pyproject.toml` and `src/dqdiff/__init__.py` equal, update `CHANGELOG.md`, and push a `v<version>` tag. The `release.yml` workflow checks that the tag matches the package version, builds the distribution, and publishes to PyPI through trusted publishing with the `pypi` environment. No PyPI token is stored in the repository.
 
 ## Versioning
 
