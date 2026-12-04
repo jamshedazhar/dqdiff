@@ -1,0 +1,249 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import psutil
+import yaml
+
+from dqdiff.security.redact import redact_text
+from e2e_lib.cases import ExpectedResult, RunCase, matches
+from e2e_lib.config import HarnessConfig
+from e2e_lib.seed_mssql import mssql_connection_options
+
+
+@dataclass
+class RunResult:
+    case: RunCase
+    mapping_path: Path
+    report_path: Path
+    exit_code: int
+    stdout: str
+    stderr: str
+    duration_ms: int
+    peak_rss_bytes: int
+    report: dict | None
+    passed: bool
+    failure_kind: str | None
+    error: str | None
+
+
+def build_connections(config: HarnessConfig) -> dict[str, dict]:
+    aws_common = {"region": config.aws.region}
+    if config.aws.account_id:
+        aws_common["account_id"] = config.aws.account_id
+    mssql = mssql_connection_options(config.mssql, "")
+    return {
+        "aws_hive": {"type": "glue_hive", "options": {**aws_common, "alias": "aws_hive"}},
+        "aws_iceberg": {"type": "glue_iceberg", "options": {**aws_common, "alias": "aws_iceberg"}},
+        "dlf_paimon": {
+            "type": "dlf_paimon",
+            "options": {
+                "region": config.dlf.region,
+                "catalog": config.dlf.catalog,
+                "endpoint": config.dlf.endpoint,
+                "oss_endpoint": config.dlf.oss_endpoint,
+            },
+        },
+        "maxcompute": {
+            "type": "maxcompute",
+            "options": {"project": config.maxcompute.project, "endpoint": config.maxcompute.endpoint},
+        },
+        "mssql": {"type": "mssql", "options": mssql},
+    }
+
+
+def _table_ref(
+    config: HarnessConfig,
+    connection: str,
+    table: str,
+    run_id: str,
+) -> dict[str, str]:
+    hive = f"{config.aws.hive_database_prefix}_{run_id}_hive"
+    iceberg = f"{config.aws.iceberg_namespace_prefix}_{run_id}_iceberg"
+    paimon = f"dqdiff_e2e_{run_id}"
+    if connection == "aws_hive":
+        return {"connection": connection, "database": hive, "table": table}
+    if connection == "aws_iceberg":
+        return {"connection": connection, "database": iceberg, "table": table}
+    if connection == "dlf_paimon":
+        return {"connection": connection, "database": paimon, "table": table}
+    if connection == "maxcompute":
+        return {"connection": connection, "table": f"dqdiff_e2e_{run_id}_{table}"}
+    if connection == "mssql":
+        return {"connection": connection, "database": config.mssql.database, "table": table}
+    raise ValueError(f"unknown connection: {connection}")
+
+
+def build_mapping(
+    config: HarnessConfig,
+    run_case: RunCase,
+    temp_dir: Path,
+    run_id: str | None = None,
+) -> dict:
+    run_id = run_id or "test"
+    case = run_case.case
+    table: dict[str, object] = {
+        "name": case.id,
+        "source": _table_ref(config, run_case.pair.source, case.source_table, run_id),
+        "destination": _table_ref(config, run_case.pair.destination, case.destination_table, run_id),
+        "mode": case.mode,
+    }
+    if case.key:
+        table["key"] = list(case.key)
+    if case.where:
+        table["where"] = case.where
+    if case.chunk_by:
+        table["chunk_by"] = case.chunk_by
+    if case.single_chunk:
+        table["single_chunk"] = True
+    if case.column_map:
+        table["column_map"] = case.column_map
+    if case.compare:
+        table["compare"] = case.compare
+    runtime = config.runtime.model_dump(mode="json")
+    runtime["temp_dir"] = str(temp_dir)
+    return {"connections": build_connections(config), "runtime": runtime, "tables": [table]}
+
+
+def classify(report: dict | None, exit_code: int, expected: ExpectedResult) -> tuple[bool, str | None, str | None]:
+    if report is None:
+        kind = "config" if exit_code == 3 else "runtime"
+        return False, kind, f"dqdiff exit {exit_code} without a report"
+    tables = report.get("tables") or []
+    if not tables:
+        return False, "scenario", "dqdiff report has no tables"
+    table = tables[0]
+    if expected.status == "incompatible":
+        if exit_code == 2 and table.get("status") == "incompatible":
+            return True, None, None
+        return False, "scenario", f"expected incompatible exit 2, got exit {exit_code} / {table.get('status')!r}"
+    if exit_code in (2, 3):
+        kind = "runtime" if exit_code == 2 else "config"
+        return False, kind, f"dqdiff exited {exit_code}: {table.get('error') or report.get('status')}"
+    passed, reason = matches(table, expected)
+    if not passed:
+        return False, "scenario", reason
+    if exit_code != expected.exit_code:
+        return False, "scenario", f"exit {exit_code} != {expected.exit_code}"
+    return True, None, None
+
+
+def sample_peak_rss(pid: int, poll: Callable[[], int | None], interval: float = 0.25) -> int:
+    peak = 0
+    try:
+        process = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return 0
+    while poll() is None:
+        try:
+            peak = max(peak, process.memory_info().rss)
+        except psutil.NoSuchProcess:
+            break
+        time.sleep(interval)
+    try:
+        peak = max(peak, process.memory_info().rss)
+    except psutil.NoSuchProcess:
+        pass
+    return peak
+
+
+class CaseRunner:
+    def __init__(self, config: HarnessConfig, run_id: str, artifacts: Path, env: dict[str, str]) -> None:
+        self.config = config
+        self.run_id = run_id
+        self.artifacts = artifacts
+        self.env = env
+        markers = ("password", "secret", "access_key", "api_key", "token")
+        self.secrets = {key: value for key, value in env.items() if any(marker in key.lower() for marker in markers)}
+
+    def _script(self) -> str:
+        candidate = Path(sys.executable).with_name("dqdiff.exe" if os.name == "nt" else "dqdiff")
+        if candidate.exists():
+            return str(candidate)
+        found = shutil.which("dqdiff")
+        return found or "dqdiff"
+
+    def run(self, run_case: RunCase) -> RunResult:
+        case = run_case.case
+        root = self.artifacts / "runs" / self.run_id
+        mapping_path = root / "mappings" / f"{run_case.pair.id}__{case.id}.yaml"
+        state_path = root / "state" / f"{run_case.pair.id}__{case.id}.duckdb"
+        report_path = root / "reports" / f"{run_case.pair.id}__{case.id}.json"
+        log_path = root / "logs" / f"{run_case.pair.id}__{case.id}.log"
+        for path in (mapping_path, state_path, report_path, log_path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        mapping_path.write_text(
+            yaml.safe_dump(
+                build_mapping(self.config, run_case, self.config.runtime.temp_dir, run_id=self.run_id),
+                sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        command = [
+            self._script(),
+            "run",
+            "--mapping",
+            str(mapping_path),
+            "--state",
+            str(state_path),
+            "--report",
+            str(report_path),
+        ]
+        started = time.perf_counter()
+        try:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env={**os.environ, **self.env},
+            )
+            peak = sample_peak_rss(process.pid, process.poll)
+            stdout, stderr = process.communicate()
+            exit_code = process.returncode or 0
+        except Exception as exc:
+            return RunResult(
+                case=run_case,
+                mapping_path=mapping_path,
+                report_path=report_path,
+                exit_code=-1,
+                stdout="",
+                stderr=str(exc),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+                peak_rss_bytes=0,
+                report=None,
+                passed=False,
+                failure_kind="runtime",
+                error=str(exc),
+            )
+        report = None
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            report = None
+        passed, failure_kind, error = classify(report, exit_code, case.expected)
+        redacted_out = redact_text(stdout, {"env": self.secrets})
+        redacted_err = redact_text(stderr, {"env": self.secrets})
+        log_path.write_text(redacted_out + "\n" + redacted_err, encoding="utf-8")
+        return RunResult(
+            case=run_case,
+            mapping_path=mapping_path,
+            report_path=report_path,
+            exit_code=exit_code,
+            stdout=redacted_out,
+            stderr=redacted_err,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            peak_rss_bytes=peak,
+            report=report,
+            passed=passed,
+            failure_kind=failure_kind,
+            error=error,
+        )
