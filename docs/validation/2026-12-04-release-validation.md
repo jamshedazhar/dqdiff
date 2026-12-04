@@ -25,7 +25,7 @@ The release gates that were previously blocked passed in the earlier validation 
 
 ## Earlier evidence
 
-The table below records the earlier release validation run on `fix/dqdiff-hardening`; it predates the E2E harness changes and is retained for the connector, TLS, and scale evidence.
+The table below records the earlier release validation run; it predates the E2E harness changes and is retained for the connector, TLS, and scale evidence.
 
 | Check | Result |
 |---|---|

@@ -1,7 +1,6 @@
 # dqdiff hardening validation report
 
 Date: 2026-12-04
-Branch: `fix/dqdiff-hardening`
 Base: `855dd86` (`main`: spec/plan/ADR/RFC)
 
 ## Result
